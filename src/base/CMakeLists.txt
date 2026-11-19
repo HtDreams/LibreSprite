@@ -72,8 +72,11 @@ endif()
 if(MORPHOS)
   # Funciones de sistema con dos.library/workbench.library/openurl.library
   set(BASE_SOURCES ${BASE_SOURCES}
-    morphos_sys.cpp
+    amiga_sys.cpp
     morphos_setlocale.cpp)
+elseif(AMIGAOS4)
+  set(BASE_SOURCES ${BASE_SOURCES}
+    amiga_sys.cpp)
 endif()
 
 # TODO remove dependency with observable library

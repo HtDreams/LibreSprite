@@ -41,8 +41,8 @@
   #include <dirent.h>
 #endif
 
-#ifdef __MORPHOS__
-  #include "base/morphos_sys.h"
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+  #include "base/amiga_sys.h"
 #endif
 
 //////////////////////////////////////////////////////////////////////
@@ -246,7 +246,7 @@ IFileItem* FileSystemModule::getRootFileItem()
 
     update_by_pidl(fileitem, attrib);
   }
-#elif defined(__MORPHOS__)
+#elif (defined(__MORPHOS__) || defined(__amigaos4__))
   {
     // MorphOS (como "Mi PC" en Windows): la raíz es la lista de volúmenes, no "/".
     // En AmigaDOS "/" es el directorio padre. Ruta vacía: base::get_file_path()
@@ -458,10 +458,10 @@ const FileItemList& FileItem::children()
       }
     }
 #else
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
     // Raíz: un hijo por volumen montado ("Work:", "RAM Disk:"...)
     if (this == rootitem) {
-      for (const std::string& volume : base::morphos::list_volumes()) {
+      for (const std::string& volume : base::amiga::list_volumes()) {
         FileItem* child = get_fileitem_by_path(volume, false);
         if (!child) {
           child = new FileItem(this);
@@ -541,7 +541,7 @@ const FileItemList& FileItem::children()
 
 void FileItem::createDirectory(const std::string& dirname)
 {
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // En la lista de volúmenes no se pueden crear carpetas (join_path("", x) sería
   // relativa al directorio actual del programa)
   if (m_filename.empty())

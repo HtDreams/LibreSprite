@@ -91,7 +91,12 @@ Accelerator::Accelerator(const std::string& str)
     else if (tok == "alt") {
       m_modifiers = (KeyModifiers)((int)m_modifiers | (int)kKeyAltModifier);
     }
-    else if (tok == "ctrl") {
+    else if (tok == "ctrl"
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+             // Amiga: las teclas Amiga actúan como Ctrl (ver she/sdl2/she.cpp)
+             || tok == "amiga"
+#endif
+             ) {
       m_modifiers = (KeyModifiers)((int)m_modifiers | (int)kKeyCtrlModifier);
     }
     else if (tok == "cmd") {
@@ -353,7 +358,12 @@ std::string Accelerator::toString() const
   std::string buf;
 
   // Shifts
+#ifdef __amigaos4__
+  // AmigaOS 4: los atajos se muestran con la tecla Amiga (Ctrl también vale)
+  if (m_modifiers & kKeyCtrlModifier) buf += "Amiga+";
+#else
   if (m_modifiers & kKeyCtrlModifier) buf += "Ctrl+";
+#endif
   if (m_modifiers & kKeyCmdModifier) buf += "Cmd+";
   if (m_modifiers & kKeyAltModifier) buf += "Alt+";
   if (m_modifiers & kKeyShiftModifier) buf += "Shift+";

@@ -46,7 +46,7 @@ std::string get_file_path(const std::string& filename)
     std::copy(filename.begin(), std::string::const_iterator(rit.base()),
               std::back_inserter(res));
   }
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   else {
     // AmigaDOS: "Volumen:fichero" no lleva '/'. La ruta es "Volumen:"
     // (con los dos puntos, que forman parte del nombre del volumen).
@@ -70,7 +70,7 @@ std::string get_file_name(const std::string& filename)
     if (is_path_separator(*rit))
       break;
 
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // AmigaDOS: en "Volumen:fichero" el nombre empieza tras los dos puntos.
   // Para la raíz de un volumen ("Work:") el nombre es el propio volumen.
   if (rit == filename.rend()) {
@@ -160,7 +160,7 @@ std::string join_path(const std::string& path, const std::string& file)
 
   // Add a separator at the end if it is necessay
   if (!result.empty() && !is_path_separator(*(result.end()-1))
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
       // AmigaDOS: tras "Volumen:" no va '/' ("Work:/x" significaría otra cosa)
       && *(result.end()-1) != ':'
 #endif

@@ -32,6 +32,11 @@
 #endif
 #define PACKAGE_AND_VERSION PACKAGE " " VERSION
 
+#ifdef __amigaos4__
+  // Versión del port a AmigaOS 4 (se muestra en About)
+  #define AMIGAOS4_PORT_VERSION "0.1"
+#endif
+
 #define WEBSITE                 "https://github.com/LibreSprite/LibreSprite/"
 #define WEBSITE_DOWNLOAD        WEBSITE "releases/"
 #define WEBSITE_CONTRIBUTORS    WEBSITE "graphs/contributors/"

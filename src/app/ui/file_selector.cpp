@@ -657,7 +657,7 @@ again:
           buf = fn;
 #endif
         }
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
         // AmigaDOS: "Volumen:ruta" es una ruta absoluta
         else if (fn.find(':') != std::string::npos) {
           buf = fn;
@@ -979,7 +979,7 @@ bool FileSelector::onLocationEntryEnter()
   if (typedPath.empty() || typedPath == currentFolder->displayName())
     return true;
 
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // AmigaDOS: "Volumen:..." es absoluta; lo demás, relativo a la carpeta actual.
   // Sin lexically_normal(): en AmigaDOS "/" al principio o "//" significan "subir
   // un nivel" y ".." es un nombre normal. Lo resuelve dos.library al abrir la ruta.

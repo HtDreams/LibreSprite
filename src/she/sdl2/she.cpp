@@ -560,7 +560,7 @@ namespace she {
         case SDL_KEYUP: {
           Event event;
           bool isPressed = sdlEvent.type == SDL_KEYDOWN;
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
           // MorphOS: the Amiga keys (Cmd on Apple keyboards) are the usual shortcut
           // modifier, but LibreSprite only uses Cmd+... on macOS. Treat them as Ctrl so
           // both Ctrl+S and Amiga+S work. Both map to the right Ctrl: Apple keyboards

@@ -103,7 +103,7 @@ void base::thread::launch_thread(func_wrapper* f)
 #else
 
   pthread_t thread;
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // MorphOS: the main task gets 4 MB (__stack in main.cpp), but the stack of a
   // pthread depends on the default of the pthread library. File loaders (Job),
   // thumbnails, filters and the session backup run here: give them an explicit

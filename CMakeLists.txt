@@ -220,7 +220,7 @@ include_directories(${JPEG_INCLUDE_DIRS})
 
 # MorphOS: sin CURL. Solo lo usa HTTP::fetch de la API de scripts; net-lib usa
 # http_request_null.cpp (ver src/net/CMakeLists.txt).
-if(NOT MORPHOS)
+if(NOT MORPHOS AND NOT AMIGAOS4)
   find_package(CURL REQUIRED)
   include_directories(${CURL_INCLUDE_DIRS})
 endif()
@@ -309,6 +309,29 @@ if(MORPHOS)
   # LC_ALL, y la libstdc++ la usa para guardar/restaurar el locale en cada stream:
   # el separador decimal acaba siendo el de MorphOS. Ver src/base/morphos_setlocale.cpp
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--wrap=setlocale")
+endif()
+
+# -- AmigaOS 4 --
+
+if(AMIGAOS4)
+  # newlib + pthreads del SDK. Backend SDL2 estático. Ver cmake/amigaos4.cmake
+  list(APPEND PLATFORM_LIBS pthread m)
+
+  # El arranque de newlib no registra las tablas .eh_frame: sin eh_begin.o (el
+  # primer objeto) y eh_end.o (tras todas las librerías) no se captura ninguna
+  # excepción C++. Se compilan al configurar y se colocan en la regla de enlace.
+  set(AMIGAOS4_EHB ${CMAKE_BINARY_DIR}/eh_begin.o)
+  set(AMIGAOS4_EHE ${CMAKE_BINARY_DIR}/eh_end.o)
+  foreach(eh begin end)
+    execute_process(COMMAND ${CMAKE_C_COMPILER} -O2 -mcrt=newlib -c
+      ${CMAKE_SOURCE_DIR}/src/os4/eh_${eh}.c -o ${CMAKE_BINARY_DIR}/eh_${eh}.o
+      RESULT_VARIABLE eh_rc)
+    if(NOT eh_rc EQUAL 0)
+      message(FATAL_ERROR "No se pudo compilar src/os4/eh_${eh}.c")
+    endif()
+  endforeach()
+  set(CMAKE_CXX_LINK_EXECUTABLE
+    "<CMAKE_CXX_COMPILER> <FLAGS> <CMAKE_CXX_LINK_FLAGS> <LINK_FLAGS> ${AMIGAOS4_EHB} <OBJECTS> -o <TARGET> <LINK_LIBRARIES> -lstdc++ -lm -lgcc -lgcc_eh -lc ${AMIGAOS4_EHE}")
 endif()
 
 # -- Windows --

@@ -43,6 +43,9 @@ void AboutCommand::onExecute(Context* context)
   title->setI18N();
   Label* subtitle = new Label("Animated sprite editor & pixel art tool");
   subtitle->setI18N();
+#ifdef __amigaos4__
+  Label* port = new Label("AmigaOS 4 port " AMIGAOS4_PORT_VERSION " by Kikems, based on the MorphOS port by HtDreams");
+#endif
   Separator* authors_separator1 = new Separator("Authors:", HORIZONTAL | TOP);
   authors_separator1->setI18N();
   Separator* authors_separator2 = new Separator("", HORIZONTAL);
@@ -67,6 +70,9 @@ void AboutCommand::onExecute(Context* context)
 
   grid->addChildInCell(title, 2, 1, 0);
   grid->addChildInCell(subtitle, 2, 1, 0);
+#ifdef __amigaos4__
+  grid->addChildInCell(port, 2, 1, 0);
+#endif
   grid->addChildInCell(authors_separator1, 2, 1, 0);
   grid->addChildInCell(author1, 1, 1, 0);
   grid->addChildInCell(author1_desc, 1, 1, 0);

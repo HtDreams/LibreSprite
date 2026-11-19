@@ -34,7 +34,7 @@ bool has_path_traversal(const std::string& relativePath)
   if (relativePath.find('\0') != std::string::npos)
     return true;
 
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // AmigaDOS: ':' hace la ruta absoluta ("RAM:x", ":x" = raíz del volumen actual),
   // un '/' inicial sube al directorio padre y "//" sube un nivel en mitad de la
   // ruta ("a//b" = "b" en el padre). Cualquiera de ellos saldría del directorio
@@ -65,7 +65,7 @@ bool is_safe_archive_entry_path(const std::string& fileName)
     return false;
   if (fileName.find(':') != std::string::npos)
     return false;
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // AmigaDOS: "//" en mitad de la ruta sube al directorio padre
   if (fileName.find("//") != std::string::npos)
     return false;

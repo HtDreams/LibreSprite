@@ -3,20 +3,21 @@
 // This file is released under the terms of the MIT license.
 // Read LICENSE.txt for more information.
 //
-// MorphOS: funciones de sistema implementadas con las librerías nativas
-// (dos.library, workbench.library, openurl.library). Sustituyen a las POSIX
-// que libnix declara pero no implementa (readlink, realpath, posix_spawnp...).
-// Las cabeceras de Amiga quedan aisladas en morphos_sys.cpp.
+// MorphOS y AmigaOS 4: funciones de sistema implementadas con las librerías
+// nativas (dos.library, workbench.library, openurl.library). Sustituyen a las
+// POSIX que libnix/newlib declaran pero no implementan (readlink, realpath,
+// posix_spawnp...).
+// Las cabeceras de Amiga quedan aisladas en amiga_sys.cpp.
 
 #pragma once
 
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
 
 #include <string>
 #include <vector>
 
 namespace base {
-namespace morphos {
+namespace amiga {
 
 // Ruta completa del ejecutable (equivale a readlink("/proc/self/exe") en Linux)
 std::string get_app_path();
@@ -36,7 +37,7 @@ bool open_workbench_object(const std::string& path);
 // volúmenes del Workbench. Sirve de raíz del diálogo de ficheros (en Unix es "/").
 std::vector<std::string> list_volumes();
 
-} // namespace morphos
+} // namespace amiga
 } // namespace base
 
 #endif

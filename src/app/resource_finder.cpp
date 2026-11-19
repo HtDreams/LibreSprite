@@ -106,7 +106,7 @@ void ResourceFinder::includeDataDir(const char* filename)
   snprintf(buf, sizeof(buf), "../share/libresprite/data/%s", filename);
   includeBinDir(buf);
   
-#elif defined(__MORPHOS__)
+#elif (defined(__MORPHOS__) || defined(__amigaos4__))
 
   // MorphOS: instalación "portable" en un cajón. Datos en PROGDIR:data/
   snprintf(buf, sizeof(buf), "data/%s", filename);
@@ -188,7 +188,7 @@ void ResourceFinder::includeUserDir(const char* filename)
       base::join_path(base::get_lib_app_support_path(), PACKAGE),
       filename).c_str());
 
-#elif defined(__MORPHOS__)
+#elif (defined(__MORPHOS__) || defined(__amigaos4__))
 
   // MorphOS: configuración junto al programa, en PROGDIR:prefs/ (no hay $HOME
   // ni ~/.config). getFirstOrCreateDefault() crea el cajón si no existe.

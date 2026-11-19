@@ -52,7 +52,7 @@ pid get_current_process_id()
 
 bool is_process_running(pid pid)
 {
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // libnix no tiene kill(). Solo se reconoce el proceso actual: las sesiones
   // de otras ejecuciones se consideran terminadas (recuperación de datos).
   return pid == get_current_process_id();

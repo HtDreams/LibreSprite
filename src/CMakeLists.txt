@@ -25,7 +25,7 @@ endif(MSVC)
 # Directories where .h files can be found
 include_directories(. .. ../third_party ../third_party/observable)
 
-if((UNIX AND NOT APPLE) OR (WIN32 AND NOT MSVC) OR MORPHOS)
+if((UNIX AND NOT APPLE) OR (WIN32 AND NOT MSVC) OR MORPHOS OR AMIGAOS4)
   set(KEEP_INJECTIONS_BEGIN "-Wl,--whole-archive")
   set(KEEP_INJECTIONS_END "-Wl,--no-whole-archive")
 endif()

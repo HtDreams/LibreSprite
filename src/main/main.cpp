@@ -38,6 +38,12 @@
 extern "C" { unsigned long __stack = 4 * 1024 * 1024; }
 #endif
 
+#ifdef __amigaos4__
+// AmigaOS 4: la pila la reserva dos.library al lanzar el programa según la
+// "stack cookie" del ejecutable (vale desde el Shell y desde Workbench).
+static const char __attribute__((used)) stackcookie[] = "$STACK: 4000000";
+#endif
+
 #ifdef EMSCRIPTEN
 #define LIFETIME static
 #else

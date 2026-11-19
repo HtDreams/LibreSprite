@@ -4,8 +4,8 @@
 // This file is released under the terms of the MIT license.
 // Read LICENSE.txt for more information.
 
-#ifdef __MORPHOS__
-#include "base/morphos_sys.h"
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+#include "base/amiga_sys.h"
 #endif
 #include <dirent.h>
 #include <sys/stat.h>
@@ -146,9 +146,9 @@ std::string get_app_path()
       path.resize(size);
 #elif defined(ANDROID)
   return _AndroidDataDir + "/";
-#elif defined(__MORPHOS__)
+#elif (defined(__MORPHOS__) || defined(__amigaos4__))
   // MorphOS: no hay /proc. Ruta del ejecutable desde PROGDIR: (dos.library)
-  return base::morphos::get_app_path();
+  return base::amiga::get_app_path();
 #else  /* linux */
   readlink("/proc/self/exe", &path[0], path.size());
 #endif
@@ -161,7 +161,7 @@ std::string get_temp_path()
   char* tmpdir = getenv("TMPDIR");
   if (tmpdir)
     return tmpdir;
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   return "T:";      // directorio temporal estándar de AmigaDOS
 #else
   return "/tmp";
@@ -183,9 +183,9 @@ std::string get_user_docs_folder()
 
 std::string get_canonical_path(const std::string& path)
 {
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__amigaos4__)
   // libnix no implementa realpath(): Lock() + NameFromLock()
-  return base::morphos::get_canonical_path(path);
+  return base::amiga::get_canonical_path(path);
 #endif
   char buffer[PATH_MAX];
   if (realpath(path.c_str(), buffer) == NULL) {
@@ -221,7 +221,7 @@ std::vector<std::string> get_font_paths()
     };
 }
 
-#elif defined(__MORPHOS__)
+#elif (defined(__MORPHOS__) || defined(__amigaos4__))
 
 std::vector<std::string> get_font_paths()
 {
