@@ -19,6 +19,7 @@
 
 #if !defined(_WIN32)
   #include <unistd.h>
+  #include <sched.h>
   #include <sys/time.h>
 #endif
 
@@ -139,9 +140,9 @@ void base::this_thread::yield()
 
   ::Sleep(0);
 
-#elif defined(HAVE_SCHED_YIELD) && defined(_POSIX_PRIORITY_SCHEDULING)
+#elif (defined(HAVE_SCHED_YIELD) && defined(_POSIX_PRIORITY_SCHEDULING)) || defined(__amigaos4__)
 
-  sched_yield();
+  sched_yield();              // AmigaOS 4: clib4 lo implementa
 
 #else
 

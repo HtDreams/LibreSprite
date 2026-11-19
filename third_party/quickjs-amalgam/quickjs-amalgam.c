@@ -7121,7 +7121,7 @@ JS_EXTERN uintptr_t js_std_cmd(int cmd, ...);
 #define MALLOC_OVERHEAD  8
 #endif
 
-#if defined(__NEWLIB__)
+#if defined(__NEWLIB__) || defined(__amigaos4__)
 #define NO_TM_GMTOFF
 #endif
 

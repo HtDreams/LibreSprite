@@ -1,4 +1,4 @@
-# CMake toolchain para AmigaOS 4 (compilador cruzado ppc-amigaos, newlib)
+# CMake toolchain para AmigaOS 4 (compilador cruzado ppc-amigaos de adtools, clib4)
 #
 #   cmake -DCMAKE_TOOLCHAIN_FILE=cmake/amigaos4.cmake \
 #         -DAMIGAOS4_TOOLCHAIN=/ruta/toolchain -DAMIGAOS4_DEPS=/ruta/deps \
@@ -30,12 +30,12 @@ set(CMAKE_STRIP        ${AMIGAOS4_TOOLCHAIN}/bin/ppc-amigaos-strip CACHE FILEPAT
 
 set(AMIGAOS4_SDK ${AMIGAOS4_TOOLCHAIN}/ppc-amigaos/SDK)
 
-# G3 en adelante (genérico, como los demás ports), newlib, interfaces inline
-set(CMAKE_C_FLAGS_INIT   "-mcrt=newlib -D__USE_INLINE__ -mcpu=750 -include limits.h")
-set(CMAKE_CXX_FLAGS_INIT "-mcrt=newlib -D__USE_INLINE__ -mcpu=750 -include limits.h")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-mcrt=newlib -athread=native")
+# G3 en adelante (genérico, como los demás ports), clib4, interfaces inline
+set(CMAKE_C_FLAGS_INIT   "-mcrt=clib4 -D__USE_INLINE__ -mcpu=750")
+set(CMAKE_CXX_FLAGS_INIT "-mcrt=clib4 -D__USE_INLINE__ -mcpu=750")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-mcrt=clib4 -athread=native")
 
-set(CMAKE_FIND_ROOT_PATH ${AMIGAOS4_DEPS} ${AMIGAOS4_SDK}/local/newlib ${AMIGAOS4_SDK}/local/common)
+set(CMAKE_FIND_ROOT_PATH ${AMIGAOS4_DEPS} ${AMIGAOS4_SDK}/clib4)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
