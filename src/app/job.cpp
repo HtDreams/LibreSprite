@@ -36,6 +36,14 @@ Job::Job(const char* jobName)
   if (App::instance()->isGui()) {
     m_alert_window = ui::Alert::create("%s<<Working...||&Cancel", jobName);
     m_alert_window->addProgress();
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    // Twice as wide as the text needs: the progress bar is easier to follow
+    m_alert_window->remapWindow();
+    const gfx::Size sz = m_alert_window->bounds().size();
+    m_alert_window->setMinSize(gfx::Size(sz.w * 2, sz.h));
+    m_alert_window->remapWindow();
+    m_alert_window->centerWindow();
+#endif
 
     m_timer.reset(new ui::Timer(kMonitoringPeriod, m_alert_window.get()));
     m_timer->Tick.connect(&Job::onMonitoringTick, this);

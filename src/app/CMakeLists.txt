@@ -92,6 +92,7 @@ set(file_formats
   file/fli_format.cpp
   file/gif_format.cpp
   file/ico_format.cpp
+  file/iff_format.cpp
   file/jpeg_format.cpp
   file/pcx_format.cpp
   file/pixly_format.cpp

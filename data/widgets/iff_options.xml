@@ -1,0 +1,31 @@
+<!-- LibreSprite -->
+<!-- IFF ILBM / ANIM save options (AmigaOS 4 port) -->
+<gui>
+<window text="IFF Options" id="iff_options">
+  <vbox>
+    <separator text="Amiga IFF ILBM:" left="true" horizontal="true" />
+    <hbox>
+      <label width="60" text="Mode:" />
+      <combobox width="200" id="mode">
+        <listitem text="Auto" value="0" />
+        <listitem text="Indexed (1-8 planes)" value="1" />
+        <listitem text="Extra Half-Brite (EHB)" value="2" />
+        <listitem text="HAM6 (4096 colours)" value="3" />
+        <listitem text="HAM8 (262144 colours)" value="4" />
+        <listitem text="24-bit (Deep ILBM)" value="5" />
+      </combobox>
+    </hbox>
+    <check text="&amp;Compress (ByteRun1)" id="compress" />
+
+    <separator horizontal="true" />
+
+    <hbox>
+      <boxfiller />
+      <hbox homogeneous="true">
+        <button text="&amp;OK" closewindow="true" id="ok" magnet="true" minwidth="60" />
+        <button text="&amp;Cancel" closewindow="true" />
+      </hbox>
+    </hbox>
+  </vbox>
+</window>
+</gui>

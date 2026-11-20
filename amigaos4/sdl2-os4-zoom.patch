@@ -1,0 +1,47 @@
+--- src/video/amigaos4/SDL_os4window.c
++++ src/video/amigaos4/SDL_os4window.c
+@@ -511,6 +511,16 @@
+ 
+     OS4_DefineWindowBox(window, screen, fullscreen, &box);
+ 
++    /* Zoom gadget: the alternate size is the whole screen below its title
++       bar (Intuition's default would be the window's minimum size) */
++    struct IBox zoomBox;
++    zoomBox.Left = 0;
++    zoomBox.Top = screen->BarHeight + 1;
++    zoomBox.Width = screen->Width;
++    zoomBox.Height = screen->Height - zoomBox.Top;
++    const BOOL useZoom = !fullscreen && (window->flags & SDL_WINDOW_RESIZABLE) &&
++        !(window->flags & SDL_WINDOW_BORDERLESS);
++
+     dprintf("Opening window at (%d,%d) of size (%dx%d) on screen %p\n",
+         box.x, box.y, box.w, box.h, screen);
+ 
+@@ -530,6 +540,7 @@
+         WA_GrabFocus, (window->flags & SDL_WINDOW_INPUT_GRABBED) ? POINTER_GRAB_TIMEOUT : 0,
+         WA_UserPort, videodata->userPort,
+         WA_BackFill, &OS4_BackFillHook,
++        useZoom ? WA_Zoom : TAG_IGNORE, &zoomBox,
+         TAG_DONE);
+ 
+     if (syswin) {
+@@ -1075,7 +1086,9 @@
+ 
+     // If there are no user-given limits, use screen dimensions
+     const int width = window->max_w ? window->max_w : (screen->Width - borderWidth);
+-    const int height = window->max_h ? window->max_h : (screen->Height - borderHeight);
++    /* Below the screen's title bar, so that it stays visible */
++    const int top = screen->BarHeight + 1;
++    const int height = window->max_h ? window->max_h : (screen->Height - top - borderHeight);
+ 
+     dprintf("Maximizing '%s' to %d*%d\n", window->title, width, height);
+ 
+@@ -1098,7 +1111,7 @@
+ 
+     // Center maximized window
+     window->x = (screen->Width - width - borderWidth) / 2;
+-    window->y = (screen->Height - height - borderHeight) / 2;
++    window->y = top + (screen->Height - top - height - borderHeight) / 2;
+     window->w = width;
+     window->h = height;
+ 
