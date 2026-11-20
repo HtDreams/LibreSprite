@@ -240,6 +240,18 @@ she::KeyModifiers getSheModifiers() {
     if (entry.second.isPressed)
       mod |= entry.second.sheModifier;
   }
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+  // Amiga: a key-up can be lost when the window is recreated (fullscreen
+  // toggle, iconify) and the modifier would stay "pressed" forever, turning
+  // Amiga+N into Amiga+Shift+N. SDL resyncs its own state from the input
+  // qualifiers when the window is activated, so trust it for Shift/Ctrl/Alt
+  // (the Amiga keys act as Ctrl, see the SDL_KEYDOWN handler).
+  const SDL_Keymod sdlmod = SDL_GetModState();
+  mod &= ~(she::kKeyShiftModifier | she::kKeyCtrlModifier | she::kKeyAltModifier | she::kKeyCmdModifier);
+  if (sdlmod & KMOD_SHIFT) mod |= she::kKeyShiftModifier;
+  if (sdlmod & (KMOD_CTRL | KMOD_GUI)) mod |= she::kKeyCtrlModifier;
+  if (sdlmod & KMOD_ALT) mod |= she::kKeyAltModifier;
+#endif
   return (she::KeyModifiers) mod;
 }
 
@@ -729,6 +741,25 @@ namespace she {
 	refresh();
 	auto now = std::chrono::high_resolution_clock::now();
 
+	// LIBRESPRITE_PROFILE: % del tiempo que el bucle principal trabaja
+	// (todo lo que no es esperar aquí), cada 2 segundos
+	static const bool profileWork = std::getenv("LIBRESPRITE_PROFILE") != nullptr;
+	static Timestamp workWake = now, workStart = now;
+	static double workMs = 0, maxMs = 0;
+	if (profileWork) {
+	  double ms = std::chrono::duration<double, std::milli>(now - workWake).count();
+	  workMs += ms;
+	  if (ms > maxMs) maxMs = ms;
+	  double total = std::chrono::duration<double, std::milli>(now - workStart).count();
+	  if (total >= 2000) {
+	    std::printf("[work] %.0f%% del tiempo trabajando, iteración más larga %.1f ms\n",
+	                100.0 * workMs / total, maxMs);
+	    std::fflush(stdout);
+	    workMs = maxMs = 0;
+	    workStart = now;
+	  }
+	}
+
 	// If the dispatching of messages was faster than 10 milliseconds,
 	// it means that the process is not using a lot of CPU, so we can
 	// wait the difference to cover those 10 milliseconds
@@ -738,6 +769,8 @@ namespace she {
 
 	if (elapsed < 15ms)
 	  std::this_thread::sleep_for(15ms - elapsed);
+	if (profileWork)
+	  workWake = std::chrono::high_resolution_clock::now();
       } else if (isMainThread()) {
 	sleeping = true;
 	while (sleeping) {
