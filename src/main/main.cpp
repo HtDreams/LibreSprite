@@ -42,6 +42,23 @@ extern "C" { unsigned long __stack = 4 * 1024 * 1024; }
 // AmigaOS 4: la pila la reserva dos.library al lanzar el programa según la
 // "stack cookie" del ejecutable (vale desde el Shell y desde Workbench).
 static const char __attribute__((used)) stackcookie[] = "$STACK: 4000000";
+
+// clib4 (pthread_create) duplica Input(), Output() y ErrorOutput() para cada
+// hilo, y si alguno no existe falla con EAGAIN y el hilo no se crea. Desde
+// Workbench, o con Run sin *>, falta alguno: sin esto no se carga ningún
+// fichero (el Job de carga se queda en "Working..." al 0%). Se abren en NIL:
+// antes de que se cree ningún hilo.
+#include <dos/dos.h>
+#include <proto/dos.h>
+__attribute__((constructor)) static void amiga_std_handles()
+{
+  if (!Input())
+    SelectInput(Open("NIL:", MODE_OLDFILE));
+  if (!Output())
+    SelectOutput(Open("NIL:", MODE_NEWFILE));
+  if (!ErrorOutput())
+    SelectErrorOutput(Open("NIL:", MODE_NEWFILE));
+}
 #endif
 
 #ifdef EMSCRIPTEN
