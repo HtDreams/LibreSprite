@@ -53,6 +53,7 @@ class IffFormatOptions : public FormatOptions {
 public:
   int mode = kAuto;
   bool compress = true;
+  bool dither = false;
 };
 
 // ---- Big endian helpers -------------------------------------------------
@@ -767,6 +768,7 @@ struct SaveSetup {
   std::vector<color_t> ehb;          // 64 EHB colours
   bool masked = false;
   int transparentIndex = 0;
+  bool dither = false;
 };
 
 inline int dist2(int r1, int g1, int b1, int r2, int g2, int b2)
@@ -782,8 +784,69 @@ int bits_for(int ncolors)
   return planes;
 }
 
+// Finds the nearest colour of a palette. Exact colours are found in a
+// map; other colours use a lazy table with 6 bits for each channel.
+class NearestColor {
+public:
+  void reset(const std::vector<color_t>& colors, bool exactOnly) {
+    m_r.clear(); m_g.clear(); m_b.clear();
+    m_exact.clear();
+    for (int i=0; i<int(colors.size()); ++i) {
+      color_t c = colors[i];
+      m_r.push_back(rgba_getr(c)); m_g.push_back(rgba_getg(c)); m_b.push_back(rgba_getb(c));
+      m_exact.insert({c & 0xffffff, uint8_t(i)});
+    }
+    m_exactOnly = exactOnly;
+    m_cache.clear();
+    m_table.assign(exactOnly ? 0: 64*64*64, -1);
+  }
+
+  int size() const { return int(m_r.size()); }
+  int r(int i) const { return m_r[i]; }
+  int g(int i) const { return m_g[i]; }
+  int b(int i) const { return m_b[i]; }
+
+  int find(int r, int g, int b) {
+    const uint32_t key = uint32_t(r) | (uint32_t(g) << 8) | (uint32_t(b) << 16);
+    auto it = m_exact.find(key);
+    if (it != m_exact.end())
+      return it->second;
+    if (m_exactOnly) {
+      // Indexed output: keep the result exact for each colour.
+      auto ct = m_cache.find(key);
+      if (ct != m_cache.end())
+        return ct->second;
+      int best = search(r, g, b);
+      m_cache.insert({key, uint8_t(best)});
+      return best;
+    }
+    int16_t& t = m_table[((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2)];
+    if (t < 0)
+      t = int16_t(search((r & 0xfc) | 2, (g & 0xfc) | 2, (b & 0xfc) | 2));
+    return t;
+  }
+
+private:
+  int search(int r, int g, int b) const {
+    int best = 0, bestd = 0x7fffffff;
+    for (int k=0; k<int(m_r.size()); ++k) {
+      int d = dist2(r, g, b, m_r[k], m_g[k], m_b[k]);
+      if (d < bestd) { bestd = d; best = k; }
+    }
+    return best;
+  }
+
+  std::vector<int> m_r, m_g, m_b;
+  std::unordered_map<uint32_t, uint8_t> m_exact;
+  std::unordered_map<uint32_t, uint8_t> m_cache;
+  std::vector<int16_t> m_table;
+  bool m_exactOnly = false;
+};
+
+inline int clamp255(int v) { return v < 0 ? 0: (v > 255 ? 255: v); }
+
 // Encodes one rendered frame to pixel values for the selected mode.
-void encode_frame(const SaveSetup& s, const Image* img, const Sprite* sprite, Encoded& enc)
+void encode_frame(const SaveSetup& s, NearestColor& nearest, const Image* img, Encoded& enc)
 {
   const int w = img->width(), h = img->height();
   enc.pixels.assign(size_t(w)*h, 0);
@@ -803,71 +866,75 @@ void encode_frame(const SaveSetup& s, const Image* img, const Sprite* sprite, En
     return;
   }
 
-  std::unordered_map<uint32_t, uint8_t> cache;
+  const bool ham = (s.mode == kHAM6 || s.mode == kHAM8);
+  const bool ham8 = (s.mode == kHAM8);
+  const int shift = ham8 ? 6: 4;
+  const bool dither = (s.dither && s.mode != kDeep24);
+
+  // Floyd-Steinberg error rows (r, g, b), one pixel of border on each side.
+  std::vector<int> errCur, errNext;
+  if (dither) {
+    errCur.assign(size_t(w+2)*3, 0);
+    errNext.assign(size_t(w+2)*3, 0);
+  }
+
   for (int y=0; y<h; ++y) {
     const uint32_t* src = reinterpret_cast<const uint32_t*>(img->getPixelAddress(0, y));
     int pr = 0, pg = 0, pb = 0;
-    if (s.mode == kHAM6 || s.mode == kHAM8) {
-      color_t c = s.pal->getEntry(0);
-      pr = rgba_getr(c); pg = rgba_getg(c); pb = rgba_getb(c);
+    if (ham) {
+      pr = nearest.r(0); pg = nearest.g(0); pb = nearest.b(0);
     }
+    if (dither)
+      std::fill(errNext.begin(), errNext.end(), 0);
+
     for (int x=0; x<w; ++x) {
       color_t c = src[x];
       const size_t i = size_t(y)*w + x;
+      const bool transparent = (rgba_geta(c) == 0);
       if (s.masked && rgba_geta(c) < 128)
         enc.mask[i] = 0;
       int r = rgba_getr(c), g = rgba_getg(c), b = rgba_getb(c);
-      if (rgba_geta(c) == 0) r = g = b = 0;
+      if (transparent) r = g = b = 0;
 
-      switch (s.mode) {
-        case kDeep24:
-          enc.pixels[i] = uint32_t(r) | (uint32_t(g) << 8) | (uint32_t(b) << 16);
-          break;
+      if (s.mode == kDeep24) {
+        enc.pixels[i] = uint32_t(r) | (uint32_t(g) << 8) | (uint32_t(b) << 16);
+        continue;
+      }
 
-        case kIndexed:
-        case kEHB: {
-          uint32_t key = uint32_t(r) | (uint32_t(g) << 8) | (uint32_t(b) << 16);
-          auto it = cache.find(key);
-          if (it == cache.end()) {
-            int best = 0, bestd = 0x7fffffff;
-            if (s.mode == kEHB) {
-              for (int k=0; k<64; ++k) {
-                color_t e = s.ehb[k];
-                int d = dist2(r, g, b, rgba_getr(e), rgba_getg(e), rgba_getb(e));
-                if (d < bestd) { bestd = d; best = k; }
-              }
-            }
-            else
-              best = s.pal->findBestfit(r, g, b, 255, -1);
-            it = cache.insert({key, uint8_t(best)}).first;
-          }
-          enc.pixels[i] = it->second;
-          break;
-        }
+      int* e = nullptr;
+      if (dither && !transparent) {
+        e = &errCur[size_t(x+1)*3];
+        r = clamp255(r + e[0] / 16);
+        g = clamp255(g + e[1] / 16);
+        b = clamp255(b + e[2] / 16);
+      }
 
-        case kHAM6:
-        case kHAM8: {
-          const bool ham8 = (s.mode == kHAM8);
-          const int shift = ham8 ? 6: 4;
-          auto q = [&](int v) { return ham8 ? (v >> 2): ((v * 15 + 127) / 255); };
-          auto ex = [&](int v) { return ham8 ? ((v << 2) | (v >> 4)): v * 17; };
-          int best = 0, bestd = 0x7fffffff, br = pr, bg = pg, bb = pb;
-          for (int k=0; k<s.pal->size(); ++k) {
-            color_t e = s.pal->getEntry(k);
-            int d = dist2(r, g, b, rgba_getr(e), rgba_getg(e), rgba_getb(e));
-            if (d < bestd) { bestd = d; best = k; br = rgba_getr(e); bg = rgba_getg(e); bb = rgba_getb(e); }
-          }
-          int vr = q(r), vg = q(g), vb = q(b);
-          int d;
-          if ((d = dist2(r, g, b, pr, pg, ex(vb))) < bestd) { bestd = d; best = (1 << shift) | vb; br = pr; bg = pg; bb = ex(vb); }
-          if ((d = dist2(r, g, b, ex(vr), pg, pb)) < bestd) { bestd = d; best = (2 << shift) | vr; br = ex(vr); bg = pg; bb = pb; }
-          if ((d = dist2(r, g, b, pr, ex(vg), pb)) < bestd) { bestd = d; best = (3 << shift) | vg; br = pr; bg = ex(vg); bb = pb; }
-          enc.pixels[i] = uint32_t(best);
-          pr = br; pg = bg; pb = bb;
-          break;
-        }
+      int best = nearest.find(r, g, b);
+      int br = nearest.r(best), bg = nearest.g(best), bb = nearest.b(best);
+
+      if (ham) {
+        auto q = [&](int v) { return ham8 ? (v >> 2): ((v * 15 + 127) / 255); };
+        auto ex = [&](int v) { return ham8 ? ((v << 2) | (v >> 4)): v * 17; };
+        int bestd = dist2(r, g, b, br, bg, bb);
+        int vr = q(r), vg = q(g), vb = q(b), d;
+        if ((d = dist2(r, g, b, pr, pg, ex(vb))) < bestd) { bestd = d; best = (1 << shift) | vb; br = pr; bg = pg; bb = ex(vb); }
+        if ((d = dist2(r, g, b, ex(vr), pg, pb)) < bestd) { bestd = d; best = (2 << shift) | vr; br = ex(vr); bg = pg; bb = pb; }
+        if ((d = dist2(r, g, b, pr, ex(vg), pb)) < bestd) { bestd = d; best = (3 << shift) | vg; br = pr; bg = ex(vg); bb = pb; }
+        pr = br; pg = bg; pb = bb;
+      }
+      enc.pixels[i] = uint32_t(best);
+
+      if (e) {
+        const int er = r - br, eg = g - bg, eb = b - bb;
+        int* n = &errNext[size_t(x+1)*3];
+        e[3] += er*7; e[4] += eg*7; e[5] += eb*7;
+        n[-3] += er*3; n[-2] += eg*3; n[-1] += eb*3;
+        n[0] += er*5; n[1] += eg*5; n[2] += eb*5;
+        n[3] += er; n[4] += eg; n[5] += eb;
       }
     }
+    if (dither)
+      std::swap(errCur, errNext);
   }
 }
 
@@ -1034,6 +1101,97 @@ int mode_from_extension(const std::string& filename)
   return -1;
 }
 
+// Reports palette progress as the first part of the save progress.
+class PaletteProgress : public render::PaletteOptimizerDelegate {
+public:
+  PaletteProgress(FileOp* fop, double scale) : m_fop(fop), m_scale(scale) { }
+  void onPaletteOptimizerProgress(double progress) override {
+    m_max = std::max(m_max, progress * m_scale);
+    m_fop->setProgress(m_max);
+  }
+  bool onPaletteOptimizerContinue() override { return !m_fop->isStop(); }
+private:
+  FileOp* m_fop;
+  double m_scale;
+  double m_max = 0.0;
+};
+
+// Makes an optimized palette from some frames (at most 32 frames).
+bool make_optimized_palette(FileOp* fop, const Sprite* sprite, frame_t nframes, Palette* pal)
+{
+  PaletteProgress progress(fop, 0.25);
+  render::PaletteOptimizer optimizer;
+  ImageRef flat(Image::create(IMAGE_RGB, sprite->width(), sprite->height()));
+  render::Render render;
+  const frame_t step = std::max<frame_t>(1, (nframes + 31) / 32);
+  for (frame_t f=0; f<nframes; f+=step) {
+    flat->clear(0);
+    render.renderSprite(flat.get(), sprite, f);
+    optimizer.feedWithImage(flat.get(), false);
+    progress.onPaletteOptimizerProgress(0.5 * double(f+1) / double(nframes));
+    if (fop->isStop())
+      return false;
+  }
+  optimizer.calculate(*pal, -1, nullptr);
+  progress.onPaletteOptimizerProgress(1.0);
+  return true;
+}
+
+// Improves the 32 EHB base colours with some k-means steps. A pixel
+// near a half-bright colour moves its base colour too.
+void refine_ehb_palette(const Sprite* sprite, frame_t nframes, Palette* pal)
+{
+  const int w = sprite->width(), h = sprite->height();
+  std::vector<uint32_t> samples;
+  ImageRef flat(Image::create(IMAGE_RGB, w, h));
+  render::Render render;
+  const frame_t fstep = std::max<frame_t>(1, (nframes + 3) / 4);
+  const int nf = int((nframes + fstep - 1) / fstep);
+  const size_t perFrame = 65536 / std::max(1, nf);
+  const size_t pstep = std::max<size_t>(1, size_t(w) * h / perFrame);
+  for (frame_t f=0; f<nframes; f+=fstep) {
+    flat->clear(0);
+    render.renderSprite(flat.get(), sprite, f);
+    for (size_t i=0; i<size_t(w)*h; i+=pstep) {
+      color_t c = reinterpret_cast<const uint32_t*>(flat->getPixelAddress(0, int(i / w)))[i % w];
+      if (rgba_geta(c) > 0)
+        samples.push_back(c);
+    }
+  }
+  if (samples.empty())
+    return;
+
+  int base[32][3];
+  for (int i=0; i<32; ++i) {
+    color_t c = pal->getEntry(i);
+    base[i][0] = rgba_getr(c); base[i][1] = rgba_getg(c); base[i][2] = rgba_getb(c);
+  }
+  for (int iter=0; iter<8; ++iter) {
+    double sum[32][3] = { { 0 } };
+    double cnt[32] = { 0 };
+    for (color_t c : samples) {
+      int r = rgba_getr(c), g = rgba_getg(c), b = rgba_getb(c);
+      int best = 0, bestd = 0x7fffffff;
+      for (int k=0; k<64; ++k) {
+        int k0 = k & 31, sh = k >> 5;
+        int d = dist2(r, g, b, base[k0][0] >> sh, base[k0][1] >> sh, base[k0][2] >> sh);
+        if (d < bestd) { bestd = d; best = k; }
+      }
+      int k0 = best & 31, m = (best >> 5) + 1;
+      sum[k0][0] += r*m; sum[k0][1] += g*m; sum[k0][2] += b*m;
+      cnt[k0] += 1;
+    }
+    for (int i=0; i<32; ++i) {
+      if (cnt[i] == 0)
+        continue;
+      for (int k=0; k<3; ++k)
+        base[i][k] = clamp255(int(sum[i][k] / cnt[i] + 0.5));
+    }
+  }
+  for (int i=0; i<32; ++i)
+    pal->setEntry(i, rgba(base[i][0], base[i][1], base[i][2], 255));
+}
+
 bool save_iff(FileOp* fop, bool anim)
 {
   const Sprite* sprite = fop->document()->sprite();
@@ -1067,8 +1225,11 @@ bool save_iff(FileOp* fop, bool anim)
         for (int i=0; i<s.pal->size(); ++i)
           s.pal->setEntry(i, sprite->palette(0)->getEntry(i));
       }
-      else
-        s.pal = render::create_palette_from_sprite(sprite, 0, nframes-1, false, nullptr, nullptr);
+      else {
+        s.pal = Palette::create(256);
+        if (!make_optimized_palette(fop, sprite, nframes, s.pal.get()))
+          return false;
+      }
       s.planes = bits_for(s.pal->size());
       break;
     case kEHB:
@@ -1077,7 +1238,8 @@ bool save_iff(FileOp* fop, bool anim)
       const int n = (s.mode == kEHB ? 32: (s.mode == kHAM6 ? 16: 64));
       s.pal = Palette::create(n);
       s.pal->setFrame(0);
-      render::create_palette_from_sprite(sprite, 0, nframes-1, false, s.pal.get(), nullptr);
+      if (!make_optimized_palette(fop, sprite, nframes, s.pal.get()))
+        return false;
       if (s.mode == kHAM6) {
         for (int i=0; i<n; ++i) {
           color_t c = s.pal->getEntry(i);
@@ -1085,6 +1247,7 @@ bool save_iff(FileOp* fop, bool anim)
         }
       }
       if (s.mode == kEHB) {
+        refine_ehb_palette(sprite, nframes, s.pal.get());
         s.ehb.resize(64);
         for (int i=0; i<32; ++i) {
           color_t c = s.pal->getEntry(i);
@@ -1101,6 +1264,19 @@ bool save_iff(FileOp* fop, bool anim)
       s.pal = Palette::create(1);
       break;
   }
+
+  s.dither = opts->dither;
+  NearestColor nearest;
+  {
+    std::vector<color_t> colors;
+    if (s.mode == kEHB)
+      colors = s.ehb;
+    else
+      for (int i=0; i<s.pal->size(); ++i)
+        colors.push_back(s.pal->getEntry(i));
+    nearest.reset(colors, s.mode == kIndexed || s.mode == kEHB);
+  }
+  const double progressBase = (directIndexed || s.mode == kDeep24 ? 0.0: 0.25);
 
   const int rowbytes = ((w + 15) >> 4) << 1;
   ImageRef img(Image::create(directIndexed ? IMAGE_INDEXED: IMAGE_RGB, w, h));
@@ -1121,7 +1297,7 @@ bool save_iff(FileOp* fop, bool anim)
   auto renderFrame = [&](frame_t f) {
     img->clear(directIndexed ? sprite->transparentColor(): 0);
     render.renderSprite(img.get(), sprite, f);
-    encode_frame(s, img.get(), sprite, enc);
+    encode_frame(s, nearest, img.get(), enc);
     chunky_to_planar(enc, w, h, s.planes, rowbytes, s.masked, planar);
   };
   auto jiffies = [&](frame_t f) {
@@ -1174,7 +1350,7 @@ bool save_iff(FileOp* fop, bool anim)
       wr.buf[form+2] = uint8_t(size >> 8); wr.buf[form+3] = uint8_t(size);
     }
 
-    fop->setProgress(double(i+1) / double(total + 1));
+    fop->setProgress(progressBase + (1.0 - progressBase) * double(i+1) / double(total + 1));
     if (fop->isStop())
       break;
   }
@@ -1203,6 +1379,7 @@ base::SharedPtr<FormatOptions> get_iff_options(FileOp* fop, bool anim)
 
   opts->mode = get_config_int("IFF", "Mode", opts->mode);
   opts->compress = get_config_bool("IFF", "Compress", opts->compress);
+  opts->dither = get_config_bool("IFF", "Dither", opts->dither);
   int extMode = mode_from_extension(fop->filename());
   if (extMode >= 0)
     opts->mode = extMode;
@@ -1216,6 +1393,7 @@ base::SharedPtr<FormatOptions> get_iff_options(FileOp* fop, bool anim)
       win.mode()->removeItem(kDeep24);
     win.mode()->setSelectedItemIndex(std::min(opts->mode, win.mode()->getItemCount()-1));
     win.compress()->setSelected(opts->compress);
+    win.dither()->setSelected(opts->dither);
 
     win.openWindowInForeground();
 
@@ -1224,8 +1402,10 @@ base::SharedPtr<FormatOptions> get_iff_options(FileOp* fop, bool anim)
 
     opts->mode = base::convert_to<int>(win.mode()->getValue());
     opts->compress = win.compress()->isSelected();
+    opts->dither = win.dither()->isSelected();
     set_config_int("IFF", "Mode", opts->mode);
     set_config_bool("IFF", "Compress", opts->compress);
+    set_config_bool("IFF", "Dither", opts->dither);
     return opts;
   }
   catch (std::exception& e) {

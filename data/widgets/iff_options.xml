@@ -16,6 +16,7 @@
       </combobox>
     </hbox>
     <check text="&amp;Compress (ByteRun1)" id="compress" />
+    <check text="&amp;Dithering (Floyd-Steinberg)" id="dither" />
 
     <separator horizontal="true" />
 
