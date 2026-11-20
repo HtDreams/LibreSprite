@@ -126,6 +126,15 @@ if(CMAKE_BUILD_TYPE STREQUAL Debug)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 -g")
   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O0 -g")
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -O0 -g")
+elseif(AMIGAOS4)
+  # AmigaOS 4: optimización configurable (por defecto -O2) y cada función y
+  # dato en su sección para que el enlazador quite lo que no se usa: ejecutable
+  # más pequeño, carga más rápida y mejor uso de la caché del G3
+  add_definitions(-DNDEBUG)
+  set(AMIGAOS4_OPT "-O2" CACHE STRING "Optimización para AmigaOS 4")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${AMIGAOS4_OPT} -ffunction-sections -fdata-sections")
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${AMIGAOS4_OPT} -ffunction-sections -fdata-sections")
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--gc-sections")
 else()
   add_definitions(-DNDEBUG)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")

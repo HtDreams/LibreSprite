@@ -334,6 +334,12 @@ namespace she {
     SDL_MaximizeWindow(m_window);
   }
 
+  void SDL2Display::minimize()
+  {
+    // AmigaOS 4: SDL iconifica la ventana (AppIcon en el Workbench)
+    SDL_MinimizeWindow(m_window);
+  }
+
   bool SDL2Display::isMaximized() const
   {
     return sdl::isMaximized;

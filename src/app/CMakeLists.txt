@@ -287,6 +287,7 @@ add_library(app-lib
   commands/cmd_tiled_mode.cpp
   commands/cmd_timeline.cpp
   commands/cmd_toggle_fullscreen.cpp
+  commands/cmd_minimize_window.cpp
   commands/cmd_toggle_preview.cpp
   commands/cmd_toggle_touchbar.cpp
   commands/cmd_undo.cpp

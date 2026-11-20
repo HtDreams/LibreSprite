@@ -45,6 +45,7 @@ namespace she {
         Surface* getSurface() override;
         void flip(const gfx::Rect& bounds) override;
         void maximize() override;
+        void minimize() override;
         bool isMaximized() const override;
         bool isMinimized() const override;
         void setTitleBar(const std::string& title) override;

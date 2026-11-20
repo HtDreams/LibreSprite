@@ -55,6 +55,7 @@ namespace she {
 
     virtual void toggleFullscreen(){}
     virtual void maximize() = 0;
+    virtual void minimize() {}
     virtual bool isMaximized() const = 0;
     virtual bool isMinimized() const = 0;
 

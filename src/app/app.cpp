@@ -10,6 +10,9 @@
 #endif
 
 #include "app/app.h"
+#include <cstdlib>
+#include <cstdio>
+#include <chrono>
 
 #include "app/app_options.h"
 #include "app/color_utils.h"
@@ -137,14 +140,30 @@ App::App()
   m_instance = this;
 }
 
+// LIBRESPRITE_PROFILE: tiempos del arranque (ms desde que se carga el programa)
+namespace {
+  const auto g_startupT0 = std::chrono::steady_clock::now();
+  void startup_stamp(const char* what) {
+    static const bool enabled = std::getenv("LIBRESPRITE_PROFILE") != nullptr;
+    if (!enabled)
+      return;
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - g_startupT0).count();
+    std::printf("[startup] %6ld ms  %s\n", (long)ms, what);
+    std::fflush(stdout);
+  }
+}
+
 void App::initialize(const AppOptions& options)
 {
+  startup_stamp("App::initialize");
   m_isGui = options.startUI();
   m_isShell = options.startShell();
   if (m_isGui)
     m_uiSystem.reset(new ui::UISystem);
 
   m_coreModules = std::make_unique<CoreModules>();
+  startup_stamp("CoreModules");
 
   bool createLogInDesktop = false;
   switch (options.verboseLevel()) {
@@ -161,8 +180,11 @@ void App::initialize(const AppOptions& options)
   }
 
   m_modules = std::make_unique<Modules>(createLogInDesktop);
+  startup_stamp("Modules");
   m_legacy = std::make_unique<LegacyModules>(isGui() ? REQUIRE_INTERFACE: 0);
+  startup_stamp("LegacyModules (GUI, skin)");
   m_brushes.reset(new AppBrushes);
+  startup_stamp("AppBrushes");
 
   if (options.hasExporterParams())
     m_exporter.reset(new DocumentExporter);
@@ -177,6 +199,7 @@ void App::initialize(const AppOptions& options)
   // Load or create the default palette, or migrate the default
   // palette from an old format palette to the new one, etc.
   load_default_palette(options.paletteFileName());
+  startup_stamp("default palette");
 
   // Initialize GUI interface
   UIContext* ctx = UIContext::instance();
@@ -195,6 +218,7 @@ void App::initialize(const AppOptions& options)
 
     // Create the main window and show it.
     m_mainWindow.reset(new MainWindow);
+    startup_stamp("MainWindow");
 
     // Default status of the main window.
     app_rebuild_documents_tabs();
@@ -205,6 +229,7 @@ void App::initialize(const AppOptions& options)
       m_mainWindow->showDataRecovery(m_modules->recovery());
 
     m_mainWindow->openWindow();
+    startup_stamp("openWindow");
 
     // Redraw the whole screen.
     ui::Manager::getDefault()->invalidate();
@@ -653,12 +678,15 @@ void App::run()
     she::instance()->activateApp();
 #endif
 
+    startup_stamp("App::run");
     app::SendCrash sendCrash;
     sendCrash.search();
+    startup_stamp("SendCrash");
 
     // Pump the scripting engine (timers, promises, queued events) once
     // per UI message-loop iteration.
     app::AppScripting::startTickPump();
+    startup_stamp("loop principal");
 
     // Run the GUI main message loop
     ui::Manager::getDefault()->run();

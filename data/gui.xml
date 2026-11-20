@@ -51,6 +51,8 @@
       <key command="ReplaceColor" shortcut="Shift+R" />
       <key command="ConvolutionMatrix" shortcut="F9" />
       <key command="ColorCurve" shortcut="Ctrl+M" mac="Cmd+M" />
+      <key command="ToggleFullscreen" shortcut="Ctrl+Shift+F" mac="Cmd+Ctrl+F" />
+      <key command="MinimizeWindow" shortcut="Ctrl+Shift+M" mac="Cmd+Shift+M" />
       <key command="ColorCurve" shortcut="F10" />
       <key command="PasteText" shortcut="T" />
       <key command="Options" shortcut="Ctrl+K" mac="Cmd+," />
@@ -788,7 +790,8 @@
         <item command="TogglePreview" text="Previe&amp;w" />
         <item command="AlternateToolbar" text="Alternate Toolbar" />
         <item command="FullscreenPreview" text="&amp;Fullscreen Preview" />
-        <item command="ToggleFullScreen" text="Toggle Fullscreen"/>
+        <item command="ToggleFullscreen" text="Toggle Fullscreen"/>
+        <item command="MinimizeWindow" text="Minimize / Iconify"/>
         <item command="Home" text="&amp;Home" />
         <separator />
         <item command="Refresh" text="&amp;Refresh &amp;&amp; Reload Skin" />
