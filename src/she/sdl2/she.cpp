@@ -1524,6 +1524,15 @@ namespace she {
 extern int app_main(int argc, char* argv[]);
 
 int main(const int argc, char* argv[]) {
+#ifdef __amigaos4__
+  // Started from Workbench (clib4 passes argc == 0): the messages printed
+  // to stdout/stderr would open a "LibreSprite Output" console window.
+  // They are only useful from a Shell, so send them to NIL:.
+  if (argc == 0) {
+    std::freopen("NIL:", "w", stdout);
+    std::freopen("NIL:", "w", stderr);
+  }
+#endif
   // --batch and --shell never start the UI; use SDL's dummy video driver
   // so no real display is needed. Keep a user-set SDL_VIDEODRIVER value.
   for (int i = 1; i < argc; ++i) {
