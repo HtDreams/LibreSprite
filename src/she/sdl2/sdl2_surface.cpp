@@ -35,6 +35,16 @@ namespace she {
     extern SDL2Surface* tempSurface;
   }
 
+  // Formato de las superficies de 32 bits. AmigaOS 4: ARGB8888, el único que
+  // el renderer de compositing usa sin convertir (SDL_UpdateTexture sube los
+  // píxeles tal cual). Resto: ABGR8888 (bytes R,G,B,A en little-endian), el
+  // mismo orden que doc::Image, que permite copiar el lienzo con memcpy.
+#ifdef __amigaos4__
+  #define SHE_SURFACE_MASKS 0x00FF0000, 0x0000FF00, 0x000000FF
+#else
+  #define SHE_SURFACE_MASKS 0xFF, 0xFF00, 0xFF0000
+#endif
+
   inline gfx::Color from_sdl(SDL_PixelFormat *format, int color)
   {
     return gfx::rgba(
@@ -58,7 +68,7 @@ namespace she {
   }
 
   SDL2Surface::SDL2Surface(int width, int height, DestroyFlag destroy)
-    : m_bmp(SDL_CreateRGBSurface(0, width, height, 32, 0xFF, 0xFF00, 0xFF0000, 0xFF000000))
+    : m_bmp(SDL_CreateRGBSurface(0, width, height, 32, SHE_SURFACE_MASKS, 0xFF000000))
     , m_destroy(destroy)
     , m_lock(0)
   {
@@ -68,7 +78,7 @@ namespace she {
   }
 
   SDL2Surface::SDL2Surface(int width, int height, int bpp, DestroyFlag destroy)
-    : m_bmp(SDL_CreateRGBSurface(0, width, height, bpp, 0xFF, 0xFF00, 0xFF0000, bpp == 32 ? 0xFF000000 : 0))
+    : m_bmp(SDL_CreateRGBSurface(0, width, height, bpp, SHE_SURFACE_MASKS, bpp == 32 ? 0xFF000000 : 0))
     , m_destroy(destroy)
     , m_lock(0)
   {
@@ -268,11 +278,16 @@ namespace she {
         int sr = gfx::getr(color) * a >> 8;
         int sg = gfx::getg(color) * a >> 8;
         int sb = gfx::getb(color) * a >> 8;
+        // Por valor y con los desplazamientos del formato: vale para
+        // cualquier orden de componentes y de bytes (PowerPC big-endian)
+        const SDL_PixelFormat* f = m_bmp->format;
         for(; w--; data += 4) {
-          int r = (data[0] * ia >> 8) + sr;
-          int g = (data[1] * ia >> 8) + sg;
-          int b = (data[2] * ia >> 8) + sb;
-          *reinterpret_cast<uint32_t*>(data) = (r) | (g << 8) | (b << 16) | (data[3] << 24);
+          uint32_t v = *reinterpret_cast<uint32_t*>(data);
+          int r = (((v >> f->Rshift) & 0xFF) * ia >> 8) + sr;
+          int g = (((v >> f->Gshift) & 0xFF) * ia >> 8) + sg;
+          int b = (((v >> f->Bshift) & 0xFF) * ia >> 8) + sb;
+          *reinterpret_cast<uint32_t*>(data) =
+            (r << f->Rshift) | (g << f->Gshift) | (b << f->Bshift) | (v & f->Amask);
         }
       } else {
         clip = {
@@ -341,11 +356,14 @@ namespace she {
         int sr = gfx::getr(color) * a >> 8;
         int sg = gfx::getg(color) * a >> 8;
         int sb = gfx::getb(color) * a >> 8;
+        const SDL_PixelFormat* f = m_bmp->format;
         for(; h--; data += stride) {
-          int r = (data[0] * ia >> 8) + sr;
-          int g = (data[1] * ia >> 8) + sg;
-          int b = (data[2] * ia >> 8) + sb;
-          *reinterpret_cast<uint32_t*>(data) = (r) | (g << 8) | (b << 16) | (data[3] << 24);
+          uint32_t v = *reinterpret_cast<uint32_t*>(data);
+          int r = (((v >> f->Rshift) & 0xFF) * ia >> 8) + sr;
+          int g = (((v >> f->Gshift) & 0xFF) * ia >> 8) + sg;
+          int b = (((v >> f->Bshift) & 0xFF) * ia >> 8) + sb;
+          *reinterpret_cast<uint32_t*>(data) =
+            (r << f->Rshift) | (g << f->Gshift) | (b << f->Bshift) | (v & f->Amask);
         }
       } else {
         clip = {

@@ -125,6 +125,28 @@ void convert_image_to_surface_templ(const Image* image, she::Surface* dst,
           }
       }
     }
+  } else if constexpr (std::is_same_v<ImageTraits, RgbTraits> && std::is_same_v<AddressType, uint32_t*>) {
+    if (fd->redShift == 16 && fd->greenShift == 8 && fd->blueShift == 0 && fd->alphaShift == 24) {
+      // Superficie ARGB8888 (AmigaOS 4): basta intercambiar R y B
+      for (int v=0; v<h; ++v, ++dst_y) {
+        auto dst_address = AddressType(dst->getData(dst_x, dst_y));
+        auto src_address = doc::get_pixel_address_fast<ImageTraits>(image, src_x, src_y + v);
+        for (int u=0; u<w; ++u) {
+          uint32_t c = src_address[u];
+          dst_address[u] = (c & 0xFF00FF00) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF);
+        }
+      }
+    } else {
+      for (int v=0; v<h; ++v, ++dst_y) {
+          AddressType dst_address = AddressType(dst->getData(dst_x, dst_y));
+          for (int u=0; u<w; ++u) {
+              ASSERT(src_it != src_end);
+              *dst_address = convert_color_to_surface<false, ImageTraits, she::kRgbaSurfaceFormat>(*src_it, palette, fd);
+              ++dst_address;
+              ++src_it;
+          }
+      }
+    }
   } else {
       for (int v=0; v<h; ++v, ++dst_y) {
           AddressType dst_address = AddressType(dst->getData(dst_x, dst_y));

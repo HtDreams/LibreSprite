@@ -926,10 +926,28 @@ namespace she {
       return data;
     }
 
+#ifdef __amigaos4__
+    // AmigaOS 4: las imágenes (skin, iconos) se pasan al formato de las
+    // superficies (ARGB8888) al cargarlas; si no, cada blit al pintar la
+    // interfaz convertiría píxel a píxel.
+    static SDL_Surface* toSurfaceFormat(SDL_Surface* bmp) {
+      if (bmp->format->format == SDL_PIXELFORMAT_ARGB8888)
+        return bmp;
+      SDL_Surface* copy = SDL_ConvertSurfaceFormat(bmp, SDL_PIXELFORMAT_ARGB8888, 0);
+      if (!copy)
+        return bmp;
+      SDL_FreeSurface(bmp);
+      return copy;
+    }
+#endif
+
     Surface* loadSurface(const char* filename) override {
       SDL_Surface* bmp = IMG_Load(filename);
       if (!bmp)
 	throw std::runtime_error(std::string{"Error loading image "} + filename);
+#ifdef __amigaos4__
+      bmp = toSurfaceFormat(bmp);
+#endif
       return new SDL2Surface(bmp, SDL2Surface::DeleteAndDestroy);
     }
 
@@ -937,6 +955,9 @@ namespace she {
       SDL_Surface* bmp = IMG_Load(filename);
       if (!bmp)
 	throw std::runtime_error(std::string{"Error loading image "} + filename);
+#ifdef __amigaos4__
+      return new SDL2Surface(toSurfaceFormat(bmp), SDL2Surface::DeleteAndDestroy);
+#endif
       if (bmp->format->BitsPerPixel < 32) {
         auto copy = SDL_ConvertSurfaceFormat(bmp, SDL_PIXELFORMAT_RGBA8888, 0);
         SDL_FreeSurface(bmp);
