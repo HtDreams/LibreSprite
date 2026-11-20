@@ -176,8 +176,19 @@ namespace she {
 
   void SDL2Display::toggleFullscreen()
   {
+    if (!m_isFullscreen) {
+      int w, h;
+      SDL_GetWindowSize(m_window, &w, &h);
+      SDL_GetWindowPosition(m_window, &m_windowedX, &m_windowedY);
+      m_restoredWidth = w;
+      m_restoredHeight = h;
+    }
     m_isFullscreen = !m_isFullscreen;
     SDL_SetWindowFullscreen(m_window, m_isFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    if (!m_isFullscreen) {
+      m_restoredWidth = 0;
+      m_restoredHeight = 0;
+    }
   }
 
   bool SDL2Display::setIcon(Surface* surface) {
@@ -415,7 +426,12 @@ namespace she {
   std::string SDL2Display::getLayout()
   {
     int x, y;
-    SDL_GetWindowPosition(m_window, &x, &y);
+    if (m_isFullscreen) {
+      x = m_windowedX;
+      y = m_windowedY;
+    }
+    else
+      SDL_GetWindowPosition(m_window, &x, &y);
     return "2 " + std::to_string(x) + " " + std::to_string(y);
   }
 

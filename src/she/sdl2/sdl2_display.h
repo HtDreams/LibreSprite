@@ -75,6 +75,9 @@ namespace she {
         int m_restoredWidth;
         int m_restoredHeight;
         bool m_isFullscreen = false;
+        // Window geometry before entering fullscreen, so the saved
+        // window size/position is not the size of the whole screen
+        int m_windowedX = 0, m_windowedY = 0;
         bool m_dirty = true;
     };
 
