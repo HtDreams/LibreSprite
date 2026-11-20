@@ -36,6 +36,18 @@ namespace base {
   // Joins two paths or a path and a file name with a path-separator.
   std::string join_path(const std::string& path, const std::string& file);
 
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+  // AmigaDOS: a path with a volume or assign ("Work:dir/file") is absolute.
+  inline bool is_amiga_absolute_path(const std::string& path) { return path.find(':') != std::string::npos; }
+
+  // Resolves a path against a base folder without POSIX rules.
+  inline std::string resolve_amiga_path(const std::string& path, const std::string& base) {
+    if (is_amiga_absolute_path(path) || base.empty())
+      return path;
+    return join_path(base, path);
+  }
+#endif
+
   // Removes the trailing separator from the given path.
   std::string remove_path_separator(const std::string& path);
 

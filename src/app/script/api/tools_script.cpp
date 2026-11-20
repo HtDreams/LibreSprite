@@ -12,6 +12,7 @@
 // app.transaction() scope the changes join the scope's transaction
 // instead). The target document becomes active after the call.
 
+#include "base/path.h"
 #include "delta/Extension.hpp"
 #include "delta/JSON.hpp"
 #include "di.hpp"
@@ -75,6 +76,12 @@ namespace {
   // same resolution as fs.*.
   std::string resolveFontPath(const std::string& path)
   {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    {
+      const std::string running = app::AppScripting::getFileName();
+      return base::resolve_amiga_path(path, running.empty() ? std::string() : base::get_file_path(running));
+    }
+#endif
     std::filesystem::path p{path};
     if (p.is_absolute())
       return path;

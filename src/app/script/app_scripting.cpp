@@ -145,6 +145,10 @@ std::unique_ptr<ScriptTimer> tickTimer;
 // same form as AppScripting::activeScript). Used to match event file
 // names against loadedScripts no matter how the path was passed in.
 std::string canonicalScriptPath(const std::string& path) {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+  // AmigaDOS paths ("Volume:dir/file") are not POSIX paths: keep them.
+  return path;
+#endif
   std::filesystem::path p{path};
   if (!p.is_absolute())
     p = std::filesystem::current_path() / p;
@@ -543,14 +547,16 @@ namespace app {
     // Absolutize the entry path: it is the base for the entry module's
     // relative imports.
     std::string absPath = fileName;
+#if !defined(__MORPHOS__) && !defined(__amigaos4__)
     if (!std::filesystem::path(fileName).is_absolute())
       absPath = (std::filesystem::current_path() / fileName).string();
+#endif
 
     // Lexically normalized (".."/"." collapsed) rather than the raw
     // argument - an unnormalized relative invocation like
     // `--script ../foo.js` would otherwise make every default-domain
     // storage call fail for a script that did nothing wrong.
-    auto canonicalPath = std::filesystem::path(absPath).lexically_normal().string();
+    auto canonicalPath = canonicalScriptPath(absPath);
 
     // Permission gate: the script requests API access via "///permission"
     // header lines; the first run prompts for the missing grants (or

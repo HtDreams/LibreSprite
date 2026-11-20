@@ -19,6 +19,7 @@
 #include "app/script/script_permissions.h"
 #include "app/task_manager.h"
 #include "base/fs.h"
+#include "base/path.h"
 
 #include <algorithm>
 #include <chrono>
@@ -39,6 +40,12 @@ namespace {
   // Absolute paths pass through; relative paths resolve against the
   // running script's directory (CWD when no script is active).
   std::string resolvePath(const std::string& path) {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    {
+      const std::string running = app::AppScripting::getFileName();
+      return base::resolve_amiga_path(path, running.empty() ? std::string() : base::get_file_path(running));
+    }
+#endif
     std::filesystem::path p{path};
     if (p.is_absolute())
       return path;
