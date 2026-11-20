@@ -11,6 +11,10 @@
 
 #include "app/context.h"
 
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+
 #include "app/app.h"
 #include "app/commands/command.h"
 #include "app/commands/commands.h"
@@ -74,7 +78,15 @@ void Context::executeCommand(Command* command, const Params& params)
       LOG("Context: '%s' was canceled/simulated.\n", command->id().c_str());
     }
     else if (command->isEnabled(this)) {
+      static const bool profile = (std::getenv("LIBRESPRITE_PROFILE") != nullptr);
+      auto t0 = std::chrono::steady_clock::now();
       command->execute(this);
+      if (profile) {
+        auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+          std::chrono::steady_clock::now() - t0).count();
+        std::printf("[cmd] %s %.1f ms\n", command->id().c_str(), us / 1000.0);
+        std::fflush(stdout);
+      }
       LOG("Context: '%s' executed successfully\n", command->id().c_str());
     }
     else {

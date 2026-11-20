@@ -608,7 +608,15 @@ namespace she {
             event.setRepeat(sdlEvent.key.repeat);
           }
           keybuffer.push_back(event);
-          if (modifiers & (she::kKeyCtrlModifier | she::kKeyCmdModifier)) {
+          if ((modifiers & (she::kKeyCtrlModifier | she::kKeyCmdModifier))
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+              // Amiga keymaps turn Alt+letter into another character
+              // (Alt+N -> a symbol), so the text event would replace the
+              // key and Alt+N/Alt+B... shortcuts never match. Left Alt is
+              // a shortcut modifier; Right Alt keeps typing (@, #, ...).
+              || (SDL_GetModState() & KMOD_LALT)
+#endif
+              ) {
             SDL_StopTextInput();
             break;
           } else if (!SDL_IsTextInputActive()) {

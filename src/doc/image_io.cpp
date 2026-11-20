@@ -50,7 +50,13 @@ void write_image(std::ostream& os, const Image* image)
     zstream.zalloc = (alloc_func)0;
     zstream.zfree  = (free_func)0;
     zstream.opaque = (voidpf)0;
+    #if defined(__MORPHOS__) || defined(__amigaos4__)
+    // Undo/redo serializes whole images: on a PPC the default level costs
+    // ~1 s for a 1600x1200 RGBA layer. Level 1 is several times faster.
+    int err = deflateInit(&zstream, Z_BEST_SPEED);
+#else
     int err = deflateInit(&zstream, Z_DEFAULT_COMPRESSION);
+#endif
     if (err != Z_OK)
       throw base::Exception("ZLib error %d in deflateInit().", err);
 
