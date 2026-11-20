@@ -46,6 +46,10 @@ namespace ui {
     int getInternalDeltaX() { return m_dx; }
     int getInternalDeltaY() { return m_dy; }
 
+    // Marks a rectangle of the internal surface (surface coordinates) as
+    // modified, for code that writes the internal surface directly.
+    void markDirty(const gfx::Rect& surfaceBounds) { dirty(surfaceBounds); }
+
     gfx::Rect getClipBounds() const;
     void setClipBounds(const gfx::Rect& rc);
     bool intersectClipRect(const gfx::Rect& rc);

@@ -11,6 +11,10 @@
 
 #include "app/ui/editor/editor.h"
 
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+
 #include "app/app.h"
 #include "app/color.h"
 #include "app/color_picker.h"
@@ -444,6 +448,8 @@ void Editor::drawOneSpriteUnclippedRect(ui::Graphics* g, const gfx::Rect& sprite
     m_renderBuffer.reset(new doc::ImageBuffer());
 
   std::unique_ptr<Image> rendered = nullptr;
+  static const bool profile = (std::getenv("LIBRESPRITE_PROFILE") != nullptr);
+  std::chrono::steady_clock::duration tRender{}, tConvert{}, tBlit{};
   try {
     // Generate a "expose sprite pixels" notification. This is used by
     // tool managers that need to validate this region (copy pixels from
@@ -507,8 +513,10 @@ void Editor::drawOneSpriteUnclippedRect(ui::Graphics* g, const gfx::Rect& sprite
         m_layer, m_frame);
     }
 
+    auto tR0 = std::chrono::steady_clock::now();
     m_renderEngine.renderSprite(rendered.get(), m_sprite, m_frame,
       gfx::Clip(0, 0, rc), m_zoom);
+    tRender = std::chrono::steady_clock::now() - tR0;
 
     m_renderEngine.removeExtraImage();
   }
@@ -524,6 +532,38 @@ void Editor::drawOneSpriteUnclippedRect(ui::Graphics* g, const gfx::Rect& sprite
       m_decorator->preRenderDecorator(&preRender);
     }
 
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    // Convert the render straight into the destination surface (inside its
+    // clip rectangle) instead of converting to a temporary surface and
+    // blitting it: one memory pass less over the whole canvas per repaint.
+    {
+      she::Surface* dstSurface = g->getInternalSurface();
+      const gfx::Rect dstRc(g->getInternalDeltaX() + dest_x,
+                            g->getInternalDeltaY() + dest_y, rc.w, rc.h);
+      const gfx::Rect r = dstRc.createIntersection(dstSurface->getClipBounds());
+      if (!r.isEmpty() && dstSurface->nativeHandle()) {
+        auto tC0 = std::chrono::steady_clock::now();
+        {
+          she::SurfaceLock lock(dstSurface);
+          convert_image_to_surface(rendered.get(), m_sprite->palette(m_frame),
+            dstSurface, r.x - dstRc.x, r.y - dstRc.y, r.x, r.y, r.w, r.h);
+        }
+        g->markDirty(r);
+        tConvert = std::chrono::steady_clock::now() - tC0;
+        if (profile && rc.w * rc.h >= 100000) {
+          using us = std::chrono::microseconds;
+          std::printf("[editor] %dx%d zoom %.2f  render %.1f ms  convert+copy %.1f ms\n",
+                      rc.w, rc.h, m_zoom.scale(),
+                      std::chrono::duration_cast<us>(tRender).count() / 1000.0,
+                      std::chrono::duration_cast<us>(tConvert).count() / 1000.0);
+          std::fflush(stdout);
+        }
+      }
+      m_brushPreview.invalidateRegion(gfx::Region(gfx::Rect(dest_x, dest_y, rc.w, rc.h)));
+      return;
+    }
+#endif
+
     // Convert the render to a she::Surface
     static she::Surface* tmp;
     if (!tmp || tmp->width() < rc.w || tmp->height() < rc.h) {
@@ -534,10 +574,24 @@ void Editor::drawOneSpriteUnclippedRect(ui::Graphics* g, const gfx::Rect& sprite
     }
 
     if (tmp->nativeHandle()) {
+      auto tC0 = std::chrono::steady_clock::now();
       convert_image_to_surface(rendered.get(), m_sprite->palette(m_frame),
         tmp, 0, 0, 0, 0, rc.w, rc.h);
+      auto tB0 = std::chrono::steady_clock::now();
+      tConvert = tB0 - tC0;
 
       g->blit(tmp, 0, 0, dest_x, dest_y, rc.w, rc.h);
+      tBlit = std::chrono::steady_clock::now() - tB0;
+
+      if (profile && rc.w * rc.h >= 100000) {
+        using us = std::chrono::microseconds;
+        std::printf("[editor] %dx%d zoom %.2f  render %.1f ms  convert %.1f ms  blit %.1f ms\n",
+                    rc.w, rc.h, m_zoom.scale(),
+                    std::chrono::duration_cast<us>(tRender).count() / 1000.0,
+                    std::chrono::duration_cast<us>(tConvert).count() / 1000.0,
+                    std::chrono::duration_cast<us>(tBlit).count() / 1000.0);
+        std::fflush(stdout);
+      }
 
       m_brushPreview.invalidateRegion(
         gfx::Region(

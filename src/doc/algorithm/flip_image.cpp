@@ -15,14 +15,53 @@
 #include "doc/mask.h"
 #include "doc/primitives.h"
 
+#include <algorithm>
+#include <cstring>
 #include <memory>
 #include <vector>
 
 namespace doc {
 namespace algorithm {
 
+template<typename T>
+static void flip_image_fast(Image* image, const gfx::Rect& bounds, FlipType flipType)
+{
+  if (flipType == FlipHorizontal) {
+    for (int y=bounds.y; y<bounds.y+bounds.h; ++y) {
+      T* a = reinterpret_cast<T*>(image->getPixelAddress(bounds.x, y));
+      T* b = a + bounds.w - 1;
+      while (a < b)
+        std::swap(*a++, *b--);
+    }
+  }
+  else {
+    const int rowBytes = bounds.w * int(sizeof(T));
+    std::vector<uint8_t> tmp(rowBytes);
+    int v = bounds.y+bounds.h-1;
+    for (int y=bounds.y; y<bounds.y+bounds.h/2; ++y, --v) {
+      uint8_t* a = image->getPixelAddress(bounds.x, y);
+      uint8_t* b = image->getPixelAddress(bounds.x, v);
+      std::memcpy(tmp.data(), a, rowBytes);
+      std::memcpy(a, b, rowBytes);
+      std::memcpy(b, tmp.data(), rowBytes);
+    }
+  }
+}
+
 void flip_image(Image* image, const gfx::Rect& bounds, FlipType flipType)
 {
+  // Whole rows/pixels at once instead of get_pixel()/put_pixel() (a
+  // virtual call and bounds check per pixel) for byte-aligned formats.
+  const gfx::Rect rc = bounds.createIntersection(image->bounds());
+  if (rc == bounds && !rc.isEmpty()) {
+    switch (image->pixelFormat()) {
+      case IMAGE_RGB:       flip_image_fast<uint32_t>(image, rc, flipType); return;
+      case IMAGE_GRAYSCALE: flip_image_fast<uint16_t>(image, rc, flipType); return;
+      case IMAGE_INDEXED:   flip_image_fast<uint8_t>(image, rc, flipType); return;
+      default: break;
+    }
+  }
+
   switch (flipType) {
 
     case FlipHorizontal:

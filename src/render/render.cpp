@@ -48,6 +48,40 @@ public:
   }
 };
 
+// RGBA over RGBA (the usual case in the editor): skip the indirect call
+// to the blend function for fully opaque and fully transparent pixels
+// with NORMAL blending at full opacity. The result is bit-identical to
+// rgba_blender_normal() for those pixels.
+template<>
+class BlenderHelper<RgbTraits, RgbTraits> {
+  BlendFunc m_blendFunc;
+  color_t m_mask_color;
+  bool m_normal;
+public:
+  BlenderHelper(const Image* src, const Palette* pal, BlendMode blendMode)
+  {
+    m_blendFunc = RgbTraits::get_blender(blendMode);
+    m_mask_color = src->maskColor();
+    m_normal = (blendMode == BlendMode::NORMAL);
+  }
+  inline RgbTraits::pixel_t
+  operator()(const RgbTraits::pixel_t& dst,
+             const RgbTraits::pixel_t& src,
+             int opacity)
+  {
+    if (src == m_mask_color)
+      return dst;
+    if (m_normal && opacity == 255) {
+      const color_t sa = (src & rgba_a_mask);
+      if (sa == rgba_a_mask)
+        return src;
+      if (sa == 0 && (dst & rgba_a_mask) != 0)
+        return dst;
+    }
+    return (*m_blendFunc)(dst, src, opacity);
+  }
+};
+
 template<>
 class BlenderHelper<RgbTraits, GrayscaleTraits> {
   BlendFunc m_blendFunc;
