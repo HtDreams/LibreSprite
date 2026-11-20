@@ -10,6 +10,8 @@
 
 #include "ui/entry.h"
 
+#include "base/safe_ctype.h"
+
 #include "base/bind.h"
 #include "base/string.h"
 #include "clip/clip.h"
@@ -724,7 +726,7 @@ void Entry::executeCmd(EntryCmd cmd, int unicodeChar, bool shift_pressed)
 }
 
 #define IS_WORD_CHAR(ch)                                \
-  (!((!ch) || (std::isspace(ch)) ||                     \
+  (!((!ch) || (base::safe_isspace(ch)) ||                     \
     ((ch) == '/') || ((ch) == '\\')))
 
 void Entry::forwardWord()

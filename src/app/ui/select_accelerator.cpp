@@ -10,6 +10,7 @@
 #endif
 
 #include "app/ui/select_accelerator.h"
+#include "base/safe_ctype.h"
 
 #include "base/bind.h"
 #include "base/signal.h"
@@ -50,7 +51,7 @@ protected:
             modifiers,
             keymsg->scancode(),
             keymsg->unicodeChar() > 32 ?
-              std::tolower(keymsg->unicodeChar()): 0);
+              base::safe_tolower(keymsg->unicodeChar()): 0);
 
           // Convert the accelerator to a string, and parse it
           // again. Just to obtain the exact accelerator we'll read

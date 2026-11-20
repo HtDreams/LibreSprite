@@ -12,6 +12,8 @@
 
 #include "ui/widget.h"
 
+#include "base/safe_ctype.h"
+
 #include "app/modules/i18n.h"
 #include "base/memory.h"
 #include "base/string.h"
@@ -1372,7 +1374,7 @@ int Widget::mnemonicChar() const
   if (hasText()) {
     for (int c=0; m_text[c]; ++c)
       if ((m_text[c] == '&') && (m_text[c+1] != '&'))
-        return tolower(m_text[c+1]);
+        return base::safe_tolower((unsigned char)m_text[c+1]);
   }
   return 0;
 }

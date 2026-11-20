@@ -10,6 +10,7 @@
 #endif
 
 #include "app/ui/button_set.h"
+#include "base/safe_ctype.h"
 
 #include "app/modules/gui.h"
 #include "app/ui/skin/skin_theme.h"
@@ -165,7 +166,7 @@ bool ButtonSet::Item::onProcessMessage(ui::Message* msg)
         bool mnemonicPressed =
           (msg->altPressed() &&
            mnemonicChar() &&
-           mnemonicChar() == tolower(keymsg->unicodeChar()));
+           mnemonicChar() == base::safe_tolower(keymsg->unicodeChar()));
 
         if (mnemonicPressed ||
             (hasFocus() && keymsg->scancode() == kKeySpace)) {

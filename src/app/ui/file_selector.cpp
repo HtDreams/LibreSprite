@@ -10,6 +10,7 @@
 #endif
 
 #include "app/ui/file_selector.h"
+#include "base/safe_ctype.h"
 
 #include "base/string.h"
 #include "app/app.h"
@@ -166,7 +167,7 @@ protected:
       for (it1 = child_name.begin(), it2 = left_part.begin();
            it1 != child_name.end() && it2 != left_part.end();
            ++it1, ++it2) {
-        if (std::tolower(*it1) != std::tolower(*it2))
+        if (base::safe_tolower((unsigned char)*it1) != base::safe_tolower((unsigned char)*it2))
           break;
       }
 

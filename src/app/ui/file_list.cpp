@@ -10,6 +10,7 @@
 #endif
 
 #include "app/ui/file_list.h"
+#include "base/safe_ctype.h"
 
 #include "app/modules/gfx.h"
 #include "app/thumbnail_generator.h"
@@ -241,8 +242,8 @@ bool FileList::onProcessMessage(Message* msg)
 
           default:
             if (unicodeChar == ' ' ||
-                (std::tolower(unicodeChar) >= 'a' &&
-                 std::tolower(unicodeChar) <= 'z') ||
+                (base::safe_tolower(unicodeChar) >= 'a' &&
+                 base::safe_tolower(unicodeChar) <= 'z') ||
                 (unicodeChar >= '0' &&
                  unicodeChar <= '9')) {
               if ((base::current_tick() - m_isearchClock) > ISEARCH_KEYPRESS_INTERVAL_MSECS)

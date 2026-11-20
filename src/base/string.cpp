@@ -10,6 +10,7 @@
 
 #include "base/debug.h"
 #include "base/string.h"
+#include "base/safe_ctype.h"
 #include <cassert>
 #include <cctype>
 #include <vector>
@@ -40,7 +41,7 @@ std::string string_to_lower(const std::string& original)
   auto it(result.begin());
   auto end(result.end());
   while (it != end) {
-    *it = std::tolower(*it);
+    *it = base::safe_tolower(*it);
     ++it;
   }
   return to_utf8(result);
@@ -52,7 +53,7 @@ std::string string_to_upper(const std::string& original)
   auto it(result.begin());
   auto end(result.end());
   while (it != end) {
-    *it = std::toupper(*it);
+    *it = base::safe_toupper(*it);
     ++it;
   }
   return to_utf8(result);
@@ -205,8 +206,8 @@ int utf8_icmp(const std::string& a, const std::string& b, int n)
   int i = 0;
 
   for (; (n == 0 || i < n) && a_it != a_end && b_it != b_end; ++a_it, ++b_it, ++i) {
-    int a_chr = std::tolower(*a_it);
-    int b_chr = std::tolower(*b_it);
+    int a_chr = base::safe_tolower(*a_it);
+    int b_chr = base::safe_tolower(*b_it);
 
     if (a_chr < b_chr)
       return -1;

@@ -13,6 +13,8 @@
 #include "ui/intern.h"
 #include "ui/keys.h"
 #include "ui/menu.h"
+
+#include "base/safe_ctype.h"
 #include "ui/ui.h"
 
 #include <iostream>
@@ -1203,7 +1205,7 @@ static MenuItem* check_for_letter(Menu* menu, int ascii)
 
     MenuItem* menuitem = static_cast<MenuItem*>(child);
     int mnemonic = menuitem->mnemonicChar();
-    if (mnemonic > 0 && mnemonic == tolower(ascii))
+    if (mnemonic > 0 && mnemonic == base::safe_tolower(ascii))
       return menuitem;
   }
   return NULL;

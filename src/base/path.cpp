@@ -10,6 +10,7 @@
 #endif
 
 #include "base/path.h"
+#include "base/safe_ctype.h"
 
 #include "base/fs.h"            // TODO we should merge base/path.h and base/fs.h
 #include "base/string.h"
@@ -251,8 +252,8 @@ int compare_filenames(const std::string& a, const std::string& b)
       ++b_it;
     }
     else {
-      a_chr = std::tolower(a_chr);
-      b_chr = std::tolower(b_chr);
+      a_chr = base::safe_tolower(a_chr);
+      b_chr = base::safe_tolower(b_chr);
 
       if (a_chr != b_chr)
         return a_chr - b_chr < 0 ? -1: 1;
