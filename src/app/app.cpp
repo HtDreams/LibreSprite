@@ -38,6 +38,7 @@
 #include "app/pref/preferences.h"
 #include "app/recent_files.h"
 #include "app/resource_finder.h"
+#include "app/script/api/storage_internal.h"
 #include "app/script/app_scripting.h"
 #include "app/send_crash.h"
 #include "app/shell.h"
@@ -68,6 +69,7 @@
 #include "doc/palette.h"
 #include "doc/site.h"
 #include "doc/sprite.h"
+#include "delta/JSON.hpp"
 #include "render/render.h"
 #include "script/engine_delegate.h"
 #include "she/display.h"
@@ -134,6 +136,7 @@ App::App()
   , m_legacy(nullptr)
   , m_isGui(false)
   , m_isShell(false)
+  , m_isHeadless(false)
   , m_exporter(nullptr)
 {
   ASSERT(m_instance == NULL);
@@ -159,7 +162,10 @@ void App::initialize(const AppOptions& options)
   startup_stamp("App::initialize");
   m_isGui = options.startUI();
   m_isShell = options.startShell();
-  if (m_isGui)
+  m_isHeadless = options.startBatch() || options.startShell();
+  // The ui system (widget registry) is also needed headless: the gui
+  // module creates a ui::Manager, which registers its widgets.
+  if (m_isGui || options.startBatch() || options.startShell())
     m_uiSystem.reset(new ui::UISystem);
 
   m_coreModules = std::make_unique<CoreModules>();
@@ -181,7 +187,11 @@ void App::initialize(const AppOptions& options)
 
   m_modules = std::make_unique<Modules>(createLogInDesktop);
   startup_stamp("Modules");
-  m_legacy = std::make_unique<LegacyModules>(isGui() ? REQUIRE_INTERFACE: 0);
+  // --batch/--shell also install the gui module (display + ui::Manager):
+  // the display runs on SDL's dummy video driver, so ui::Manager is
+  // non-null in every mode that executes code.
+  m_legacy = std::make_unique<LegacyModules>(
+    (options.startUI() || options.startBatch() || options.startShell()) ? REQUIRE_INTERFACE: 0);
   startup_stamp("LegacyModules (GUI, skin)");
   m_brushes.reset(new AppBrushes);
   startup_stamp("AppBrushes");
@@ -201,11 +211,10 @@ void App::initialize(const AppOptions& options)
   load_default_palette(options.paletteFileName());
   startup_stamp("default palette");
 
-  // Initialize GUI interface
+  // Initialize GUI interface (headless runs build it invisibly)
   UIContext* ctx = UIContext::instance();
-  if (isGui()) {
-    LOG("GUI mode\n");
-    script::EngineDelegate::setDefault("gui");
+  if (isGui() || isHeadless()) {
+    LOG(isGui() ? "GUI mode\n" : "Headless mode (UI runs invisibly)\n");
 
     // Setup the GUI cursor and redraw screen
 
@@ -224,8 +233,8 @@ void App::initialize(const AppOptions& options)
     app_rebuild_documents_tabs();
     app_default_statusbar_message();
 
-    // Recover data
-    if (m_modules->hasRecoverySessions())
+    // Recover data (GUI only)
+    if (isGui() && m_modules->hasRecoverySessions())
       m_mainWindow->showDataRecovery(m_modules->recovery());
 
     m_mainWindow->openWindow();
@@ -234,6 +243,12 @@ void App::initialize(const AppOptions& options)
     // Redraw the whole screen.
     ui::Manager::getDefault()->invalidate();
   }
+
+  // Deliver the "app_boot" event to every "///listen app_boot" script.
+  // The menu scan (MainWindow constructor) has already populated the
+  // hooks, and the event is drained synchronously, so the handlers run
+  // before the options processing below opens the CLI files.
+  app::AppScripting::fireBootEvents();
 
   // Procress options
   LOG("Processing options...\n");
@@ -261,6 +276,10 @@ void App::initialize(const AppOptions& options)
     std::string filenameFormat;
     std::string frameTagName;
     std::string frameRange;
+
+    // --set key=value pairs seen so far: applied to each --script's
+    // storage domain when it runs.
+    std::vector<std::pair<std::string, std::string>> setValues;
 
     for (const auto& value : options.values()) {
       const AppOptions::Option* opt = value.option();
@@ -532,9 +551,28 @@ void App::initialize(const AppOptions& options)
         }
         // --script <filename>
         else if (opt == &options.script()) {
-          script::EngineDelegate::setDefault("stdout");
+          // Seed the script's storage domain (its BASENAME) with the
+          // --set values before the script runs.
+          auto domain = base::get_file_name(value.value());
+          for (const auto& sv : setValues)
+            script::setCliStorage(JSON::Value{sv.second}, sv.first, domain);
+
           AppScripting engine;
-          engine.evalFile(value.value());
+          // A failed run aborts the rest of the command line (app_main
+          // turns the exception into a non-zero exit code).
+          if (!engine.evalFile(value.value()))
+            throw std::runtime_error("script run failed: " + value.value());
+        }
+        // --set key=value
+        else if (opt == &options.set()) {
+          // Storage value for the --script runs that follow (repeatable;
+          // the last value for a key wins).
+          auto pos = value.value().find('=');
+          if (pos == std::string::npos || pos == 0)
+            throw std::runtime_error("--set needs a key and a value separated by =\n"
+                                     "Usage: --set key=value\n"
+                                     "E.g. --set host=127.0.0.1");
+          setValues.emplace_back(value.value().substr(0, pos), value.value().substr(pos + 1));
         }
         // --list-layers
         else if (opt == &options.listLayers()) {
@@ -694,12 +732,18 @@ void App::run()
 
   // Start shell to execute scripts.
   if (m_isShell) {
-    script::EngineDelegate::setDefault("stdout");
     AppScripting engine;
     engine.printLastResult();
     Shell shell;
     shell.run(engine);
   }
+
+  // Headless script pump: without a UI message loop nothing drives
+  // AppScripting::tick(), so async script work (timers, promises, fetch,
+  // HTTPServer) would never run. Pump until the script is idle so the
+  // process can exit.
+  if (!isGui() && !m_isShell && !AppScripting::getFileName().empty())
+    AppScripting::runHeadlessPump();
 
   // Destroy all documents in the UIContext.
   const doc::Documents& docs = m_modules->m_ui_context.documents();
@@ -721,7 +765,7 @@ void App::run()
     delete doc;
   }
 
-  if (isGui()) {
+  if (isGui() || isHeadless()) {
     // Destroy the window.
     m_mainWindow.reset(nullptr);
   }
@@ -760,6 +804,19 @@ App::~App()
     // Destroy the loaded gui.xml data.
     delete KeyboardShortcuts::instance();
     delete GuiXml::instance();
+
+    // Safety net if run() was interrupted by an exception: mirror its
+    // teardown (documents, then main window) while App::instance() is valid.
+    {
+      const doc::Documents& docs = m_modules->m_ui_context.documents();
+      while (!docs.empty()) {
+        doc::Document* doc = docs.back();
+        doc->close();
+        delete doc;
+      }
+      if (isGui() || isHeadless())
+        m_mainWindow.reset(nullptr);
+    }
 
     m_instance = nullptr;
   }
@@ -886,7 +943,7 @@ void app_refresh_screen()
 // document is modified).
 void app_rebuild_documents_tabs()
 {
-  if (App::instance()->isGui()) {
+  if (App::instance()->isGui() || App::instance()->isHeadless()) {
     App::instance()->workspace()->updateTabs();
     App::instance()->updateDisplayTitleBar();
   }
