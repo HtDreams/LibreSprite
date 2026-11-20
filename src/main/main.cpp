@@ -42,6 +42,9 @@ extern "C" { unsigned long __stack = 4 * 1024 * 1024; }
 // AmigaOS 4: la pila la reserva dos.library al lanzar el programa según la
 // "stack cookie" del ejecutable (vale desde el Shell y desde Workbench).
 static const char __attribute__((used)) stackcookie[] = "$STACK: 4000000";
+// Version string for the Version command and Workbench's Information.
+static const char __attribute__((used)) versiontag[] =
+  "$VER: LibreSprite " AMIGAOS4_PORT_VERSION " (20.11.2026) AmigaOS 4 port of LibreSprite 1.3-dev";
 
 // clib4 (pthread_create) duplica Input(), Output() y ErrorOutput() para cada
 // hilo, y si alguno no existe falla con EAGAIN y el hilo no se crea. Desde
@@ -85,6 +88,15 @@ namespace {
 // Aseprite entry point. (Called from she library.)
 int app_main(int argc, char* argv[])
 {
+#ifdef __amigaos4__
+  // Referenced so that --gc-sections/LTO keep them in the executable.
+  {
+    const char* volatile keep;
+    keep = stackcookie;
+    keep = versiontag;
+    (void)keep;
+  }
+#endif
   // Initialize the locale. Aseprite isn't ready to handle numeric
   // fields with other locales (e.g. we expect strings like "10.32" be
   // used in std::strtod(), not something like "10,32").
