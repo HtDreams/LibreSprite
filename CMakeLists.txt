@@ -309,6 +309,22 @@ if(MORPHOS)
   # LC_ALL, y la libstdc++ la usa para guardar/restaurar el locale en cada stream:
   # el separador decimal acaba siendo el de MorphOS. Ver src/base/morphos_setlocale.cpp
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--wrap=setlocale")
+
+  # Versions (MorphOS Storage rules):
+  # - LibreSprite version (title bar, About, AmigaDOS $VER): only "1.3". $VER must be
+  #   "name version.revision (dd.mm.yyyy)" so the Version command can parse it.
+  # - MorphOS port version and stage ("beta 0.1"): second line of About, readmes and
+  #   archive name. Empty stage for a final release.
+  # The date is taken when CMake configures (scripts/package.sh reconfigures).
+  set(MORPHOS_LIBRESPRITE_VERSION "1.3" CACHE STRING "LibreSprite version of the MorphOS build")
+  set(MORPHOS_PORT_VERSION "0.1" CACHE STRING "MorphOS port version")
+  set(MORPHOS_PORT_STAGE "beta" CACHE STRING "MorphOS port stage (beta, rc...; empty = final)")
+  string(TIMESTAMP MORPHOS_PORT_DATE "%d.%m.%Y")
+  add_definitions(-DRELEASE_TAG
+                  -DRELEASE_VERSION="${MORPHOS_LIBRESPRITE_VERSION}"
+                  -DMORPHOS_PORT_VERSION="${MORPHOS_PORT_VERSION}"
+                  -DMORPHOS_PORT_STAGE="${MORPHOS_PORT_STAGE}"
+                  -DMORPHOS_PORT_DATE="${MORPHOS_PORT_DATE}")
 endif()
 
 # -- Windows --

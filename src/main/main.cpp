@@ -36,6 +36,18 @@
 // reserva una pila nueva si la del Shell/Workbench es menor (por defecto suele ser
 // de unos pocos KB). LibreSprite anida mucho en la interfaz y QuickJS usa hasta 1 MB.
 extern "C" { unsigned long __stack = 4 * 1024 * 1024; }
+
+// "Version LibreSprite" in the Shell and the Information window read this string.
+// AmigaDOS format: "$VER: name version.revision (dd.mm.yyyy)" (only numbers in the
+// version, so Version/Installer can compare it). Values set in CMakeLists.txt.
+extern "C" { __attribute__((used)) const char morphos_version_tag[] =
+  "$VER: LibreSprite " RELEASE_VERSION " (" MORPHOS_PORT_DATE ")"; }
+
+// Started from Workbench, libnix opens a console window (CON:10/10/320/80/) the
+// first time the program writes to stdout/stderr, and LibreSprite writes messages
+// there (tablet support, loaded files...). Send them to NIL: instead. Started from
+// the Shell, the output still goes to the Shell (this is only used for Workbench).
+extern "C" { char __stdiowin[] = "NIL:"; }
 #endif
 
 #ifdef EMSCRIPTEN
