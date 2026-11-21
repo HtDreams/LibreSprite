@@ -39,6 +39,10 @@
 #include <unordered_map>
 #include <cstdlib>
 #include <cstdio>
+#ifdef __amigaos4__
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <map>
 #include <memory>
 #include <atomic>
@@ -1534,8 +1538,15 @@ int main(int argc, char* argv[]) {
     // Started from Workbench (clib4 passes argc == 0): the messages printed
     // to stdout/stderr would open a "LibreSprite Output" console window.
     // They are only useful from a Shell, so send them to NIL:.
-    std::freopen("NIL:", "w", stdout);
-    std::freopen("NIL:", "w", stderr);
+    // Use dup2() and not freopen(): with the clib4 of AmigaOS 4.1 FE,
+    // freopen() keeps the stream locked by the main thread, and a printf()
+    // from another thread (a file load job) waits for ever.
+    int nil = open("NIL:", O_WRONLY);
+    if (nil >= 0) {
+      dup2(nil, 1);
+      dup2(nil, 2);
+      close(nil);
+    }
     amigaArgs.push_back("LibreSprite");
     for (auto& arg : base::amiga::workbench_args(argv))
       amigaArgs.push_back(arg);
