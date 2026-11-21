@@ -13,6 +13,9 @@
   #else
     #define FSTREAM_PATH(path) (base::from_utf8(path).c_str())
   #endif
+#elif defined(__MORPHOS__) || defined(__amigaos4__)
+  #include "base/amiga_sys.h"
+  #define FSTREAM_PATH(path) (base::amiga::to_system(path).c_str())
 #else
   #define FSTREAM_PATH(path) (std::string(path).c_str())
 #endif

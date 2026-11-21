@@ -476,12 +476,20 @@ const FileItemList& FileItem::children()
     else
 #endif
     {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+      DIR* dir = opendir(base::amiga::to_system(m_filename).c_str());
+#else
       DIR* dir = opendir(m_filename.c_str());
+#endif
       if (dir) {
         dirent* entry;
         while ((entry = readdir(dir)) != NULL) {
           FileItem* child;
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+          std::string fn = base::amiga::from_system(entry->d_name);
+#else
           std::string fn = entry->d_name;
+#endif
           std::string fullfn = base::join_path(m_filename, fn);
 
           if (fn == "." || fn == "..")

@@ -36,23 +36,30 @@ extern std::string _AndroidDataDir;
 extern std::string _AndroidStorageDir;
 #endif
 
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+  // AmigaDOS path names use the locale character set, not UTF-8.
+  #define BASE_SYS_PATH(p) base::amiga::to_system(p).c_str()
+#else
+  #define BASE_SYS_PATH(p) (p).c_str()
+#endif
+
 namespace base {
 
 bool is_file(const std::string& path)
 {
   struct stat sts;
-  return (stat(path.c_str(), &sts) == 0 && S_ISREG(sts.st_mode)) ? true: false;
+  return (stat(BASE_SYS_PATH(path), &sts) == 0 && S_ISREG(sts.st_mode)) ? true: false;
 }
 
 bool is_directory(const std::string& path)
 {
   struct stat sts;
-  return (stat(path.c_str(), &sts) == 0 && S_ISDIR(sts.st_mode)) ? true: false;
+  return (stat(BASE_SYS_PATH(path), &sts) == 0 && S_ISDIR(sts.st_mode)) ? true: false;
 }
 
 void make_directory(const std::string& path)
 {
-  int result = mkdir(path.c_str(), 0777);
+  int result = mkdir(BASE_SYS_PATH(path), 0777);
   if (result < 0) {
     // TODO add errno into the exception
     throw std::runtime_error("Error creating directory");
@@ -62,12 +69,12 @@ void make_directory(const std::string& path)
 size_t file_size(const std::string& path)
 {
   struct stat sts;
-  return (stat(path.c_str(), &sts) == 0) ? sts.st_size: 0;
+  return (stat(BASE_SYS_PATH(path), &sts) == 0) ? sts.st_size: 0;
 }
 
 void move_file(const std::string& src, const std::string& dst)
 {
-  int result = std::rename(src.c_str(), dst.c_str());
+  int result = std::rename(BASE_SYS_PATH(src), BASE_SYS_PATH(dst));
   if (result != 0)
     // TODO add errno into the exception
     throw std::runtime_error("Error moving file");
@@ -75,12 +82,16 @@ void move_file(const std::string& src, const std::string& dst)
 
 void copy_file(const std::string& src, const std::string& dst)
 {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    std::filesystem::copy_file(base::amiga::to_system(src), base::amiga::to_system(dst), std::filesystem::copy_options::overwrite_existing);
+#else
     std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing);
+#endif
 }
 
 void delete_file(const std::string& path)
 {
-  int result = unlink(path.c_str());
+  int result = unlink(BASE_SYS_PATH(path));
   if (result != 0)
     // TODO add errno into the exception
     throw std::runtime_error("Error deleting file");
@@ -89,15 +100,15 @@ void delete_file(const std::string& path)
 bool has_readonly_attr(const std::string& path)
 {
   struct stat sts;
-  return (stat(path.c_str(), &sts) == 0 && ((sts.st_mode & S_IWUSR) == 0));
+  return (stat(BASE_SYS_PATH(path), &sts) == 0 && ((sts.st_mode & S_IWUSR) == 0));
 }
 
 void remove_readonly_attr(const std::string& path)
 {
   struct stat sts;
-  int result = stat(path.c_str(), &sts);
+  int result = stat(BASE_SYS_PATH(path), &sts);
   if (result == 0) {
-    result = chmod(path.c_str(), sts.st_mode | S_IWUSR);
+    result = chmod(BASE_SYS_PATH(path), sts.st_mode | S_IWUSR);
     if (result != 0)
       // TODO add errno into the exception
       throw std::runtime_error("Error removing read-only attribute");
@@ -107,7 +118,7 @@ void remove_readonly_attr(const std::string& path)
 Time get_modification_time(const std::string& path)
 {
   struct stat sts;
-  int result = stat(path.c_str(), &sts);
+  int result = stat(BASE_SYS_PATH(path), &sts);
   if (result != 0)
     return Time();
 
@@ -119,7 +130,7 @@ Time get_modification_time(const std::string& path)
 
 void remove_directory(const std::string& path)
 {
-  int result = rmdir(path.c_str());
+  int result = rmdir(BASE_SYS_PATH(path));
   if (result != 0) {
     // TODO add errno into the exception
     throw std::runtime_error("Error removing directory");
@@ -128,6 +139,9 @@ void remove_directory(const std::string& path)
 
 std::string get_current_path()
 {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+  return base::amiga::from_system(std::filesystem::current_path().string());
+#endif
   return std::filesystem::current_path().string();
 }
 
@@ -197,11 +211,15 @@ std::string get_canonical_path(const std::string& path)
 std::vector<std::string> list_files(const std::string& path)
 {
   std::vector<std::string> files;
-  DIR* handle = opendir(path.c_str());
+  DIR* handle = opendir(BASE_SYS_PATH(path));
   if (handle) {
     dirent* item;
     while ((item = readdir(handle)) != nullptr) {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+      std::string filename = base::amiga::from_system(item->d_name);
+#else
       std::string filename = item->d_name;
+#endif
       if (filename != "." && filename != "..")
         files.push_back(filename);
     }

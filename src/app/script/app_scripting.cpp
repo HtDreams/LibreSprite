@@ -13,6 +13,7 @@
 #include "delta/Extension.hpp"
 #include "delta/Interpreter.hpp"
 #include "delta/Shared.hpp"
+#include "base/fs.h"
 #include "app/app.h"
 #include "app/document.h"
 #include "app/file/script_codec_requests.h"
@@ -631,6 +632,21 @@ namespace app {
         missing.insert(perm);
     if (missing.empty())
       return true;
+
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    // The format scripts that come with the program get their grants
+    // without a prompt.
+    {
+      std::string dir = base::get_file_path(base::get_app_path());
+      dir = base::join_path(base::join_path(base::join_path(dir, "data"), "scripts"), "formats");
+      if (base::string_to_lower(base::get_file_path(path)) == base::string_to_lower(dir)) {
+        for (auto& perm : missing)
+          granted.insert(perm);
+        ScriptPermissions::setGranted(path, granted);
+        return true;
+      }
+    }
+#endif
 
     if (!App::instance()->isGui()) {
       // Headless (--batch/--shell): auto-grant so batch runs keep

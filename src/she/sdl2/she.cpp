@@ -13,6 +13,7 @@
 #include "base/concurrent_queue.h"
 #include "base/exception.h"
 #include "base/string.h"
+#include "base/amiga_sys.h"
 #include "she/sdl2/sdl2_display.h"
 #include "she/sdl2/sdl2_surface.h"
 #include "she/common/system.h"
@@ -1523,15 +1524,31 @@ namespace she {
 // It must be defined by the user program code.
 extern int app_main(int argc, char* argv[]);
 
-int main(const int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
 #ifdef __amigaos4__
-  // Started from Workbench (clib4 passes argc == 0): the messages printed
-  // to stdout/stderr would open a "LibreSprite Output" console window.
-  // They are only useful from a Shell, so send them to NIL:.
+  // Arguments in UTF-8: from the Shell they use the locale character set,
+  // from Workbench they are the icons given with the start message.
+  static std::vector<std::string> amigaArgs;
+  static std::vector<char*> amigaArgv;
   if (argc == 0) {
+    // Started from Workbench (clib4 passes argc == 0): the messages printed
+    // to stdout/stderr would open a "LibreSprite Output" console window.
+    // They are only useful from a Shell, so send them to NIL:.
     std::freopen("NIL:", "w", stdout);
     std::freopen("NIL:", "w", stderr);
+    amigaArgs.push_back("LibreSprite");
+    for (auto& arg : base::amiga::workbench_args(argv))
+      amigaArgs.push_back(arg);
   }
+  else {
+    for (int i = 0; i < argc; ++i)
+      amigaArgs.push_back(base::amiga::from_system(argv[i]));
+  }
+  for (auto& arg : amigaArgs)
+    amigaArgv.push_back(&arg[0]);
+  amigaArgv.push_back(nullptr);
+  argc = int(amigaArgs.size());
+  argv = amigaArgv.data();
 #endif
   // --batch and --shell never start the UI; use SDL's dummy video driver
   // so no real display is needed. Keep a user-set SDL_VIDEODRIVER value.

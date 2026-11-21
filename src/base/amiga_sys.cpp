@@ -19,6 +19,11 @@
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/wb.h>
+#include <workbench/startup.h>
+
+#ifdef __amigaos4__
+#include <proto/locale.h>
+#endif
 
 #ifdef __MORPHOS__
 #include <proto/openurl.h>
@@ -65,19 +70,19 @@ std::string get_app_path()
   }
 
   AddPart((STRPTR)dir, FilePart((STRPTR)name), sizeof(dir));
-  return dir;
+  return from_system(dir);
 }
 
 std::string get_canonical_path(const std::string& path)
 {
-  BPTR lock = Lock((CONST_STRPTR)path.c_str(), SHARED_LOCK);
+  BPTR lock = Lock((CONST_STRPTR)to_system(path).c_str(), SHARED_LOCK);
   if (!lock)
     return path;
 
   char buffer[kMaxPath];
   std::string result = path;
   if (NameFromLock(lock, (STRPTR)buffer, sizeof(buffer)))
-    result = buffer;
+    result = from_system(buffer);
   UnLock(lock);
   return result;
 }
@@ -124,7 +129,7 @@ bool open_workbench_object(const std::string& path)
     return false;
   }
 #endif
-  BOOL ok = OpenWorkbenchObjectA((STRPTR)path.c_str(), nullptr);
+  BOOL ok = OpenWorkbenchObjectA((STRPTR)to_system(path).c_str(), nullptr);
 #ifdef __amigaos4__
   DropInterface((struct Interface*)IWorkbench);
   IWorkbench = nullptr;
@@ -139,6 +144,145 @@ bool open_workbench_object(const std::string& path)
 
 namespace base {
 namespace amiga {
+
+// ---- Character set of path names ----------------------------------------
+
+// ISO-8859-15 differs from ISO-8859-1 in 8 code points.
+static const struct { unsigned char byte; unsigned short code; } kLatin9[] = {
+  { 0xA4, 0x20AC }, { 0xA6, 0x0160 }, { 0xA8, 0x0161 }, { 0xB4, 0x017D },
+  { 0xB8, 0x017E }, { 0xBC, 0x0152 }, { 0xBD, 0x0153 }, { 0xBE, 0x0178 }
+};
+
+// Returns true if the system locale uses ISO-8859-15 (IANA MIBenum 111).
+static bool system_is_latin9()
+{
+  static int latin9 = -1;
+  if (latin9 < 0) {
+    latin9 = 0;
+#ifdef __amigaos4__
+    struct Library* base = OpenLibrary("locale.library", 50);
+    if (base) {
+      struct LocaleIFace* iface = (struct LocaleIFace*)GetInterface(base, "main", 1, nullptr);
+      if (iface) {
+        struct Locale* loc = (iface->OpenLocale)(nullptr);
+        if (loc) {
+          latin9 = (loc->loc_CodeSet == 111) ? 1: 0;
+          (iface->CloseLocale)(loc);
+        }
+        DropInterface((struct Interface*)iface);
+      }
+      CloseLibrary(base);
+    }
+#endif
+  }
+  return latin9 == 1;
+}
+
+static bool is_ascii(const std::string& s)
+{
+  for (unsigned char c : s)
+    if (c >= 0x80)
+      return false;
+  return true;
+}
+
+std::string to_system(const std::string& utf8)
+{
+  if (is_ascii(utf8))
+    return utf8;
+
+  const bool latin9 = system_is_latin9();
+  std::string out;
+  out.reserve(utf8.size());
+  const unsigned char* p = (const unsigned char*)utf8.c_str();
+  const unsigned char* end = p + utf8.size();
+  while (p < end) {
+    unsigned int code;
+    int len;
+    if (p[0] < 0x80) { code = p[0]; len = 1; }
+    else if ((p[0] & 0xE0) == 0xC0 && end - p >= 2 && (p[1] & 0xC0) == 0x80) {
+      code = ((p[0] & 0x1F) << 6) | (p[1] & 0x3F); len = 2;
+    }
+    else if ((p[0] & 0xF0) == 0xE0 && end - p >= 3 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+      code = ((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F); len = 3;
+    }
+    else if ((p[0] & 0xF8) == 0xF0 && end - p >= 4) {
+      code = 0xFFFF; len = 4;
+    }
+    else {
+      // Not UTF-8: keep the byte as it is.
+      out += char(p[0]);
+      ++p;
+      continue;
+    }
+    p += len;
+
+    int byte = -1;
+    if (latin9) {
+      for (auto& m : kLatin9)
+        if (m.code == code) byte = m.byte;
+      if (byte < 0 && code < 0x100) {
+        bool replaced = false;
+        for (auto& m : kLatin9)
+          if (m.byte == code) replaced = true;
+        if (!replaced) byte = int(code);
+      }
+    }
+    else if (code < 0x100)
+      byte = int(code);
+    out += (byte >= 0 ? char(byte): '_');
+  }
+  return out;
+}
+
+std::string from_system(const std::string& sys)
+{
+  if (is_ascii(sys))
+    return sys;
+
+  const bool latin9 = system_is_latin9();
+  std::string out;
+  out.reserve(sys.size() * 2);
+  for (unsigned char c : sys) {
+    unsigned int code = c;
+    if (latin9)
+      for (auto& m : kLatin9)
+        if (m.byte == c) code = m.code;
+    if (code < 0x80)
+      out += char(code);
+    else if (code < 0x800) {
+      out += char(0xC0 | (code >> 6));
+      out += char(0x80 | (code & 0x3F));
+    }
+    else {
+      out += char(0xE0 | (code >> 12));
+      out += char(0x80 | ((code >> 6) & 0x3F));
+      out += char(0x80 | (code & 0x3F));
+    }
+  }
+  return out;
+}
+
+std::vector<std::string> workbench_args(void* wbStartup)
+{
+  std::vector<std::string> args;
+  struct WBStartup* wbs = (struct WBStartup*)wbStartup;
+  if (!wbs)
+    return args;
+  // The first argument is the program itself.
+  for (LONG i=1; i<wbs->sm_NumArgs; ++i) {
+    const struct WBArg& arg = wbs->sm_ArgList[i];
+    char buffer[kMaxPath];
+    if (!arg.wa_Lock || !arg.wa_Name || !arg.wa_Name[0])
+      continue;
+    if (!NameFromLock(arg.wa_Lock, (STRPTR)buffer, sizeof(buffer)))
+      continue;
+    if (!AddPart((STRPTR)buffer, arg.wa_Name, sizeof(buffer)))
+      continue;
+    args.push_back(from_system(buffer));
+  }
+  return args;
+}
 
 std::vector<std::string> list_volumes()
 {
@@ -162,7 +306,7 @@ std::vector<std::string> list_volumes()
     const unsigned char* bstr = (const unsigned char*)BADDR(dl->dol_Name);
     if (!bstr || bstr[0] == 0)
       continue;
-    std::string name((const char*)bstr + 1, bstr[0]);
+    std::string name = from_system(std::string((const char*)bstr + 1, bstr[0]));
     name += ':';
 
     // Dos discos pueden tener el mismo nombre: se muestra uno

@@ -11,6 +11,7 @@
 
 #include "base/base.h"
 #include "base/cfile.h"
+#include "base/file_handle.h"
 #include "base/clamp.h"
 #include "doc/color_scales.h"
 #include "doc/image.h"
@@ -33,7 +34,7 @@ std::shared_ptr<Palette> load_col_file(const char* filename)
   int c, r, g, b;
   FILE* f;
 
-  f = std::fopen(filename, "rb");
+  f = base::open_file_raw(filename, "rb");
   if (!f)
     return NULL;
 
@@ -109,7 +110,7 @@ std::shared_ptr<Palette> load_col_file(const char* filename)
 // Saves an Animator Pro COL file
 bool save_col_file(const Palette& pal, const char* filename)
 {
-  FILE *f = fopen(filename, "wb");
+  FILE *f = base::open_file_raw(filename, "wb");
   if (!f)
     return false;
 

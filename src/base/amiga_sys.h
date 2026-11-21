@@ -33,6 +33,15 @@ bool open_url(const std::string& url);
 // como un doble clic (workbench.library, OpenWorkbenchObject)
 bool open_workbench_object(const std::string& path);
 
+// Path names: LibreSprite uses UTF-8, AmigaDOS uses the 8-bit character set
+// of the system locale (ISO-8859-1 or ISO-8859-15).
+std::string to_system(const std::string& utf8);
+std::string from_system(const std::string& sys);
+
+// Full UTF-8 paths of the icons given with a Workbench start (project icons
+// with this program as default tool, or icons dropped on the program icon).
+std::vector<std::string> workbench_args(void* wbStartup);
+
 // Nombres de los volúmenes montados ("Work:", "RAM Disk:"...), como la lista de
 // volúmenes del Workbench. Sirve de raíz del diálogo de ficheros (en Unix es "/").
 std::vector<std::string> list_volumes();

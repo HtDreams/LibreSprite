@@ -11,6 +11,7 @@
 #include "base/file_handle.h"
 
 #include "base/string.h"
+#include "base/amiga_sys.h"
 
 #include <stdexcept>
 
@@ -36,6 +37,8 @@ FILE* open_file_raw(const string& filename, const string& mode)
 #ifdef _WIN32
   return _wfopen(from_utf8(filename).c_str(),
                  from_utf8(mode).c_str());
+#elif defined(__MORPHOS__) || defined(__amigaos4__)
+  return fopen(amiga::to_system(filename).c_str(), mode.c_str());
 #else
   return fopen(filename.c_str(), mode.c_str());
 #endif
@@ -64,6 +67,8 @@ int open_file_descriptor_with_exception(const string& filename, const string& mo
   int fd;
 #ifdef _WIN32
   fd = _wopen(from_utf8(filename).c_str(), flags, _S_IREAD | _S_IWRITE);
+#elif defined(__MORPHOS__) || defined(__amigaos4__)
+  fd = open(amiga::to_system(filename).c_str(), flags, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH);
 #else
   fd = open(filename.c_str(), flags, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH);
 #endif

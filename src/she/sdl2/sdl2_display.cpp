@@ -17,6 +17,7 @@
 #include "base/concurrent_queue.h"
 #include "base/exception.h"
 #include "base/string.h"
+#include "base/amiga_sys.h"
 #include "she/common/system.h"
 #include "she/logger.h"
 #include "she/native_cursor.h"
@@ -32,6 +33,7 @@
 #endif
 
 #include <sstream>
+#include <algorithm>
 #include <iostream>
 #include <unordered_map>
 #include <memory>
@@ -98,8 +100,14 @@ namespace she {
 
     unique_display = this;
 
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    // Use the saved window size (from the preferences).
+    width = std::max(width, 320);
+    height = std::max(height, 240);
+#else
     width = 800;
     height = 600;
+#endif
 
     instance()->gfx([&]{
       m_window = SDL_CreateWindow("",
@@ -193,6 +201,10 @@ namespace she {
     if (!m_isFullscreen) {
       m_restoredWidth = 0;
       m_restoredHeight = 0;
+      if (m_restoreWindowedPos) {
+        m_restoreWindowedPos = false;
+        SDL_SetWindowPosition(m_window, m_windowedX, m_windowedY);
+      }
     }
   }
 
@@ -368,7 +380,12 @@ namespace she {
 
   void SDL2Display::setTitleBar(const std::string& title)
   {
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    // Intuition shows the title in the locale character set, not UTF-8.
+    SDL_SetWindowTitle(m_window, base::amiga::to_system(title).c_str());
+#else
     SDL_SetWindowTitle(m_window, title.c_str());
+#endif
   }
 
   NativeCursor SDL2Display::nativeMouseCursor()
@@ -437,7 +454,12 @@ namespace she {
     }
     else
       SDL_GetWindowPosition(m_window, &x, &y);
+#if defined(__MORPHOS__) || defined(__amigaos4__)
+    // Version 3 also keeps the full screen state.
+    return "3 " + std::to_string(x) + " " + std::to_string(y) + " " + (m_isFullscreen ? "1": "0");
+#else
     return "2 " + std::to_string(x) + " " + std::to_string(y);
+#endif
   }
 
   void SDL2Display::setLayout(const std::string& layout)
@@ -448,6 +470,20 @@ namespace she {
     if (ver == 2) {
       s >> x >> y;
       SDL_SetWindowPosition(m_window, x, y);
+    }
+    else if (ver == 3) {
+      int fullscreen = 0;
+      s >> x >> y >> fullscreen;
+      if (fullscreen && !m_isFullscreen) {
+        // Do not move the window first: the move would come after the
+        // change to full screen. Keep the position for the way back.
+        toggleFullscreen();
+        m_windowedX = x;
+        m_windowedY = y;
+        m_restoreWindowedPos = true;
+      }
+      else
+        SDL_SetWindowPosition(m_window, x, y);
     }
   }
 
