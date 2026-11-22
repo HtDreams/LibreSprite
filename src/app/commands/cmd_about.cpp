@@ -52,6 +52,14 @@ void AboutCommand::onExecute(Context* context)
   Grid* grid = new Grid(2, false);
   Label* title = new Label(PACKAGE_AND_VERSION);
   title->setI18N();
+#ifdef __MORPHOS__
+  // Second line with the MorphOS port version ("MorphOS beta version 0.1")
+  std::string portText = "MorphOS ";
+  if (*MORPHOS_PORT_STAGE)
+    portText += std::string(MORPHOS_PORT_STAGE) + " ";
+  portText += "version " MORPHOS_PORT_VERSION;
+  Label* portVersion = new Label(portText);
+#endif
   Label* subtitle = new Label("Animated sprite editor & pixel art tool");
   subtitle->setI18N();
 #ifdef __amigaos4__
@@ -80,6 +88,9 @@ void AboutCommand::onExecute(Context* context)
   close_button->setI18N();
 
   grid->addChildInCell(title, 2, 1, 0);
+#ifdef __MORPHOS__
+  grid->addChildInCell(portVersion, 2, 1, 0);
+#endif
   grid->addChildInCell(subtitle, 2, 1, 0);
 #ifdef __amigaos4__
   grid->addChildInCell(port, 2, 1, 0);

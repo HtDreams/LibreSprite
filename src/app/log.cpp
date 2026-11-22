@@ -14,6 +14,8 @@
 #include "app/app.h"
 #include "app/resource_finder.h"
 #include "base/log.h"
+#include "base/fs.h"
+#include "base/path.h"
 
 namespace app {
 
@@ -27,6 +29,17 @@ LoggerModule::LoggerModule(bool createLogInDesktop)
     rf.includeUserDir("libresprite.log");
 
   auto filename = rf.defaultFilename();
+#ifdef __MORPHOS__
+  // MorphOS: the log goes to PROGDIR:prefs/, which does not exist yet the first time
+  // the program runs from a freshly unpacked archive (the rest of the preferences
+  // create it later, but the log is opened first)
+  {
+    std::string dir = base::get_file_path(filename);
+    if (!dir.empty() && !base::is_directory(dir)) {
+      try { base::make_all_directories(dir); } catch (...) { }
+    }
+  }
+#endif
   base::set_log_filename(filename.c_str());
 }
 
