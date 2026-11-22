@@ -123,6 +123,13 @@ int save_document(Context* context, doc::Document* document)
   if (!fop)
     return -1;
 
+  // A fatal problem was found before saving: don't run the format code.
+  if (fop->hasError()) {
+    Console console(context);
+    console.printf(fop->error().c_str());
+    return -1;
+  }
+
   // Operate in this same thread
   fop->operate();
   fop->done();
@@ -265,7 +272,11 @@ FileOp* FileOp::createSaveDocumentOperation(const Context* context,
       break;
 
     case IMAGE_INDEXED:
-      if (!(fop->m_format->support(FILE_SUPPORT_INDEXED))) {
+      // Formats with RGB but no indexed support (JPEG, QOI, WebP...)
+      // get each frame rendered as RGB (see FileOp::operate()).
+      if (!(fop->m_format->support(FILE_SUPPORT_INDEXED)) &&
+          !(fop->m_format->support(FILE_SUPPORT_SEQUENCES) &&
+            fop->m_format->support(FILE_SUPPORT_RGB))) {
         warnings += "<<- Indexed format";
         fatal = true;
       }
@@ -588,7 +599,16 @@ void FileOp::operateLoad(IFileOpProgress* progress)
   // Get the extension of the filename (in lower case)
   std::string extension = base::string_to_lower(base::get_file_extension(m_filename));
 
-  printf("Loading file \"%s\" (%s)\n", m_filename.c_str(), extension.c_str());
+#ifdef __amigaos4__
+  // This runs in a Job thread in the GUI: stdio from a second thread is
+  // what hung loads at 0% with the clib4 on users' machines, so log only
+  // in batch mode (main thread).
+  const bool logLoad = !(App::instance() && App::instance()->isGui());
+#else
+  const bool logLoad = true;
+#endif
+  if (logLoad)
+    printf("Loading file \"%s\" (%s)\n", m_filename.c_str(), extension.c_str());
 
   std::vector<std::pair<FileFormat*, int>> loaders;
   std::vector<std::pair<FileFormat*, int>> matched;
@@ -627,7 +647,8 @@ void FileOp::operateLoad(IFileOpProgress* progress)
     m_format = format.first;
     m_error.clear();
 
-    printf("Using loader for format %s\n", m_format->extensions());
+    if (logLoad)
+      printf("Using loader for format %s\n", m_format->extensions());
     if (!m_seq.filename_list.empty())
       prepareForSequence();
 
@@ -671,8 +692,14 @@ void FileOp::operate(IFileOpProgress* progress)
 
       Sprite* sprite = m_document->sprite();
 
-      // Create a temporary bitmap
-      m_seq.image.reset(Image::create(sprite->pixelFormat(),
+      // Create a temporary bitmap. An indexed sprite saved to a format
+      // without indexed images is rendered as RGB.
+      PixelFormat seqFormat = sprite->pixelFormat();
+      if (seqFormat == IMAGE_INDEXED &&
+          !m_format->support(FILE_SUPPORT_INDEXED) &&
+          m_format->support(FILE_SUPPORT_RGB))
+        seqFormat = IMAGE_RGB;
+      m_seq.image.reset(Image::create(seqFormat,
           sprite->width(),
           sprite->height()));
 

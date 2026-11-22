@@ -230,14 +230,23 @@ function tagString(opts, w, h, nFrames) {
 }
 
 // 16 hex bytes per line, with a trailing comma (valid in C99+).
+// Built line by line and joined once: appending to one big string
+// byte by byte is very slow for large images.
+const HEX = [];
+for (let i = 0; i < 256; i++)
+  HEX.push("0x" + (i < 16 ? "0" : "") + i.toString(16) + ",");
+
 function emitHex(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i++) {
-    if (i > 0)
-      s += (i % 16 === 0) ? "\n  " : " ";
-    s += "0x" + (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16) + ",";
+  const lines = [];
+  const row = [];
+  for (let i = 0; i < bytes.length; i += 16) {
+    const end = Math.min(i + 16, bytes.length);
+    row.length = 0;
+    for (let j = i; j < end; j++)
+      row.push(HEX[bytes[j]]);
+    lines.push(row.join(" "));
   }
-  return s;
+  return lines.join("\n  ");
 }
 
 // ASCII text to file bytes (the generated source is ASCII-only).

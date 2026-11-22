@@ -368,10 +368,20 @@ namespace {
       int stride = image->getRowStrideSize();
       uint8_t* dst = image->getPixelAddress(0, 0);
       const uint8_t* src = bytes.data();
-      if (pixelFormat == doc::IMAGE_INDEXED || format == "RGBA") {
+      if (pixelFormat == doc::IMAGE_INDEXED) {
         for (int y = 0; y < h; ++y)
           std::memcpy(dst + (size_t)y * stride,
                       src + (size_t)y * w * bps, (size_t)w * bps);
+      }
+      else if (format == "RGBA") {
+        // Byte order R,G,B,A whatever the CPU endianness (a plain memcpy
+        // of the packed pixels swapped the channels on big-endian CPUs).
+        for (int y = 0; y < h; ++y) {
+          uint32_t* row = (uint32_t*)(dst + (size_t)y * stride);
+          const uint8_t* s = src + (size_t)y * w * 4;
+          for (int x = 0; x < w; ++x)
+            row[x] = rgba(s[x*4], s[x*4+1], s[x*4+2], s[x*4+3]);
+        }
       }
       else if (format == "RGB") {
         for (int y = 0; y < h; ++y) {
@@ -468,11 +478,19 @@ namespace {
             std::memcpy(&bytes[(size_t)y * (size_t)w],
                         bmp->getPixelAddress(0, y), (size_t)w);
         }
-        else { // IMAGE_RGB
+        else { // IMAGE_RGB: R,G,B,A bytes on any CPU endianness
           bytes.resize((size_t)w * (size_t)h * 4);
-          for (int y = 0; y < h; ++y)
-            std::memcpy(&bytes[(size_t)y * (size_t)w * 4],
-                        bmp->getPixelAddress(0, y), (size_t)w * 4);
+          for (int y = 0; y < h; ++y) {
+            const uint32_t* row =
+              (const uint32_t*)bmp->getPixelAddress(0, y);
+            uint8_t* dst = &bytes[(size_t)y * (size_t)w * 4];
+            for (int x = 0; x < w; ++x) {
+              dst[x*4+0] = rgba_getr(row[x]);
+              dst[x*4+1] = rgba_getg(row[x]);
+              dst[x*4+2] = rgba_getb(row[x]);
+              dst[x*4+3] = rgba_geta(row[x]);
+            }
+          }
         }
       }
       d["data"] = JSON::Value{std::make_shared<std::vector<uint8_t>>(std::move(bytes))};

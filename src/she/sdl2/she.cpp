@@ -1442,7 +1442,11 @@ namespace she {
 #endif
 
     Surface* loadSurface(const char* filename) override {
+#ifdef __amigaos4__
+      SDL_Surface* bmp = IMG_Load(base::amiga::to_system(filename).c_str());
+#else
       SDL_Surface* bmp = IMG_Load(filename);
+#endif
       if (!bmp)
 	throw std::runtime_error(std::string{"Error loading image "} + filename);
 #ifdef __amigaos4__
@@ -1452,7 +1456,11 @@ namespace she {
     }
 
     Surface* loadRgbaSurface(const char* filename) override {
+#ifdef __amigaos4__
+      SDL_Surface* bmp = IMG_Load(base::amiga::to_system(filename).c_str());
+#else
       SDL_Surface* bmp = IMG_Load(filename);
+#endif
       if (!bmp)
 	throw std::runtime_error(std::string{"Error loading image "} + filename);
 #ifdef __amigaos4__

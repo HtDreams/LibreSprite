@@ -17,6 +17,12 @@
 #include "app/file/format_options.h"
 #include "app/ini_file.h"
 #include "base/file_handle.h"
+#ifdef __amigaos4__
+#include "base/amiga_sys.h"
+#define QOI_PATH(p) base::amiga::to_system(p).c_str()
+#else
+#define QOI_PATH(p) (p).c_str()
+#endif
 #include "doc/doc.h"
 
 #include <stdio.h>
@@ -53,7 +59,7 @@ static FileFormat::Regular<QoiFormat> ff{"qoi"};
 bool QoiFormat::onLoad(FileOp* fop)
 {
   qoi_desc desc;
-  auto decoded = std::shared_ptr<void>(qoi_read(fop->filename().c_str(), &desc, 4), free);
+  auto decoded = std::shared_ptr<void>(qoi_read(QOI_PATH(fop->filename()), &desc, 4), free);
   if (!decoded) {
     fop->setError("Could not load qoi");
     return false;
@@ -79,6 +85,10 @@ bool QoiFormat::onLoad(FileOp* fop)
 bool QoiFormat::onSave(FileOp* fop)
 {
   const Image* image = fop->sequenceImage();
+  if (!image) {
+    fop->setError("QOI: no image to save\n");
+    return false;
+  }
   const int w = image->width();
   const int h = image->height();
 
@@ -115,7 +125,7 @@ bool QoiFormat::onSave(FileOp* fop)
     .channels = 4,
     .colorspace = QOI_SRGB
   };
-  return qoi_write(fop->filename().c_str(), rgba.data(), &desc) != 0;
+  return qoi_write(QOI_PATH(fop->filename()), rgba.data(), &desc) != 0;
 }
 
 } // namespace app

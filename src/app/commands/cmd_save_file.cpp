@@ -107,6 +107,14 @@ static bool save_document_in_background(const Context* context,
   if (!fop)
     return false;
 
+  // A fatal problem found before the save (e.g. an indexed sprite to a
+  // format without indexed images): do not run the format code.
+  if (fop->hasError()) {
+    Console console;
+    console.printf(fop->error().c_str());
+    return false;
+  }
+
   // A script codec must run on the main thread in headless: the reply
   // is pumped by the headless pump, and a Job worker would leave the
   // main thread blocked in waitJob() with nothing to pump the reply
