@@ -364,7 +364,9 @@ bool JpegFormat::onSave(FileOp* fop)
 base::SharedPtr<FormatOptions> JpegFormat::onGetFormatOptions(FileOp* fop)
 {
   base::SharedPtr<JpegOptions> jpeg_options;
-  if (fop->document()->getFormatOptions())
+  // The document may keep the options of another format (e.g. a file
+  // loaded from .gif and saved with this one): use them only if they are ours.
+  if (dynamic_cast<JpegOptions*>(fop->document()->getFormatOptions().get()))
     jpeg_options = base::SharedPtr<JpegOptions>(fop->document()->getFormatOptions());
 
   if (!jpeg_options)

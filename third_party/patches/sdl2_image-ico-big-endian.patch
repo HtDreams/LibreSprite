@@ -1,0 +1,23 @@
+diff --git a/src/IMG_bmp.c b/src/IMG_bmp.c
+index e5bb997..4614137 100644
+--- a/src/IMG_bmp.c
++++ b/src/IMG_bmp.c
+@@ -307,6 +307,7 @@ LoadICOCUR_RW(SDL_RWops * src, int type, int freesrc)
+         }
+         for (i = 0; i < (int) biClrUsed; ++i) {
+             SDL_RWread(src, &palette[i], 4, 1);
++            palette[i] = SDL_SwapLE32(palette[i]);
+         }
+     }
+ 
+@@ -383,6 +384,10 @@ LoadICOCUR_RW(SDL_RWops * src, int type, int freesrc)
+                 was_error = SDL_TRUE;
+                 goto done;
+             }
++            /* The file has B,G,R,A bytes, the surface native ARGB8888 */
++            for (i = 0; i < surface->w; ++i) {
++                ((Uint32 *) bits)[i] = SDL_SwapLE32(((Uint32 *) bits)[i]);
++            }
+             break;
+         }
+         /* Skip padding bytes, ugh */

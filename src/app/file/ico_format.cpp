@@ -97,6 +97,7 @@ bool IcoFormat::onLoad(FileOp* fop)
     Image* image = fop->sequenceImage(pixelFormat, width, height);
     if (!image)
       return false;
+    bool transparent = false;
     for (int y = 0; y < height; ++y) {
       for (int x = 0; x < width; ++x) {
         auto c = surface->getPixel(x, y);
@@ -104,9 +105,13 @@ bool IcoFormat::onLoad(FileOp* fop)
         auto g = gfx::getg(c);
         auto b = gfx::getb(c);
         auto a = gfx::geta(c);
+        transparent |= (a != 255);
         put_pixel(image, x, y, doc::rgba(r,g,b,a));
       }
     }
+    // Keep the mask (or alpha channel) as real transparency
+    if (transparent)
+      fop->sequenceSetHasAlpha(true);
     return true;
   } catch (...) {}
 
@@ -154,12 +159,24 @@ bool IcoFormat::onLoad(FileOp* fop)
   if (entry.bpp > 8)
     pixelFormat = IMAGE_RGB;
 
+  // Go to the entry start in the file
+  fseek(f, entry.image_offset, SEEK_SET);
+
+  // Without these checks unsupported icons were loaded as an empty image
+  const int firstByte = fgetc(f);
+  if (firstByte == 0x89) {
+    fop->setError("ICO files with PNG images inside are not supported.\n");
+    return false;
+  }
+  if (entry.bpp != 8 && entry.bpp != 24 && entry.bpp != 32) {
+    fop->setError("ICO files with %d bits per pixel are not supported.\n", int(entry.bpp));
+    return false;
+  }
+  fseek(f, entry.image_offset, SEEK_SET);
+
   Image* image = fop->sequenceImage(pixelFormat, width, height);
   if (!image)
     return false;
-
-  // Go to the entry start in the file
-  fseek(f, entry.image_offset, SEEK_SET);
 
   // Read BITMAPINFOHEADER
   [[maybe_unused]] BITMAPINFOHEADER bmpHeader;
@@ -192,7 +209,8 @@ bool IcoFormat::onLoad(FileOp* fop)
   }
 
   // Read XOR MASK
-  int x, y, c, r, g, b;
+  int x, y, c, r, g, b, a;
+  bool transparent = false;
   for (y=image->height()-1; y>=0; --y) {
     for (x=0; x<image->width(); ++x) {
       switch (entry.bpp) {
@@ -212,15 +230,30 @@ bool IcoFormat::onLoad(FileOp* fop)
           put_pixel(image, x, y, rgba(r, g, b, 255));
           break;
 
+        case 32:
+          b = fgetc(f);
+          g = fgetc(f);
+          r = fgetc(f);
+          a = fgetc(f);
+          if (a != 255)
+            transparent = true;
+          put_pixel(image, x, y, rgba(r, g, b, a));
+          break;
+
       default: break;
       }
     }
 
-    // every scanline must be 32-bit aligned
-    while (x & 3) {
+    // every scanline must be 32-bit aligned (in bytes, not in pixels)
+    for (x = image->width() * entry.bpp / 8; x & 3; ++x)
       fgetc(f);
-      x++;
-    }
+  }
+
+  // 32-bit icons have an alpha channel (some have no AND mask at all)
+  if (entry.bpp == 32) {
+    if (transparent)
+      fop->sequenceSetHasAlpha(true);
+    return true;
   }
 
   // AND mask
@@ -287,6 +320,10 @@ bool IcoFormat::onSave(FileOp* fop)
     offset += size;
   }
 
+  // An indexed sprite with a background layer has no transparent color
+  const bool indexedMask = (sprite->backgroundLayer() == nullptr);
+  const int maskIndex = sprite->transparentColor();
+
   std::unique_ptr<Image> image(Image::create(
       sprite->pixelFormat(),
       sprite->width(),
@@ -321,9 +358,11 @@ bool IcoFormat::onSave(FileOp* fop)
     if (bpp == 8) {
       Palette *pal = sprite->palette(n);
 
-      fputl(0, f);  // color 0 is black, so the XOR mask works
-
-      for (i=1; i<256; i++) {
+      for (i=0; i<256; i++) {
+        if (indexedMask && i == maskIndex) {
+          fputl(0, f);  // the mask color is black, so the XOR mask works
+          continue;
+        }
         fputc(rgba_getb(pal->getEntry(i)), f);
         fputc(rgba_getg(pal->getEntry(i)), f);
         fputc(rgba_getr(pal->getEntry(i)), f);
@@ -357,11 +396,9 @@ bool IcoFormat::onSave(FileOp* fop)
         }
       }
 
-      // every scanline must be 32-bit aligned
-      while (x & 3) {
+      // every scanline must be 32-bit aligned (in bytes, not in pixels)
+      for (x = image->width() * bpp / 8; x & 3; ++x)
         fputc(0, f);
-        x++;
-      }
     }
 
     // AND MASK
@@ -386,7 +423,7 @@ bool IcoFormat::onSave(FileOp* fop)
               break;
 
             case IMAGE_INDEXED:
-              if (c == 0) // TODO configurable background color (or nothing as background)
+              if (indexedMask && c == maskIndex)
                 m |= v;
               break;
           }

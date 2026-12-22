@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <map>
+#include <vector>
 
 // Include webp libraries
 #include <webp/decode.h>
@@ -38,6 +39,33 @@
 namespace app {
 
 using namespace base;
+
+namespace {
+
+// WebP reads and writes R,G,B,A bytes; doc::color_t is a packed 32-bit value
+// with red in the low byte, so the bytes are reversed on big-endian CPUs.
+void color_to_bytes(const uint32_t* src, uint8_t* dst, int n)
+{
+  for (int i=0; i<n; ++i, dst+=4) {
+    const uint32_t c = src[i];
+    dst[0] = doc::rgba_getr(c);
+    dst[1] = doc::rgba_getg(c);
+    dst[2] = doc::rgba_getb(c);
+    dst[3] = doc::rgba_geta(c);
+  }
+}
+
+// In place: each pixel is read completely before it is written.
+void bytes_to_color(uint32_t* pixels, int n)
+{
+  const uint8_t* src = (const uint8_t*)pixels;
+  for (int i=0; i<n; ++i, src+=4) {
+    const uint32_t c = doc::rgba(src[0], src[1], src[2], src[3]);
+    pixels[i] = c;
+  }
+}
+
+} // anonymous namespace
 
 class WebPFormat : public FileFormat {
 
@@ -151,6 +179,9 @@ bool WebPFormat::onLoad(FileOp* fop)
     if (fop->isStop())
       break;
   }
+
+  for (int y=0; y<image->height(); ++y)
+    bytes_to_color((uint32_t*)image->getPixelAddress(0, y), image->width());
 
   if (!fop->sequenceGetFormatOptions()) {
     base::SharedPtr<WebPOptions> webPOptions(new WebPOptions());
@@ -291,7 +322,13 @@ bool WebPFormat::onSave(FileOp* fop)
 
   ScopedWebPPicture scopedPic(pic); // Calls WebPPictureFree automatically
 
-  if (!WebPPictureImportRGBA(&pic, (uint8_t*)image->getPixelAddress(0, 0), image->width() * sizeof(uint32_t))) {
+  std::vector<uint8_t> rgbaBytes(size_t(image->width()) * image->height() * 4);
+  for (int y=0; y<image->height(); ++y)
+    color_to_bytes((const uint32_t*)image->getPixelAddress(0, y),
+                   &rgbaBytes[size_t(y) * image->width() * 4],
+                   image->width());
+
+  if (!WebPPictureImportRGBA(&pic, rgbaBytes.data(), image->width() * 4)) {
     fop->setError("Error converting RGBA data into a WebP picture\n");
     return false;
   }
@@ -313,7 +350,9 @@ bool WebPFormat::onSave(FileOp* fop)
 base::SharedPtr<FormatOptions> WebPFormat::onGetFormatOptions(FileOp* fop)
 {
   base::SharedPtr<WebPOptions> webp_options;
-  if (fop->document()->getFormatOptions())
+  // The document may keep the options of another format (e.g. a file
+  // loaded from .gif and saved with this one): use them only if they are ours.
+  if (dynamic_cast<WebPOptions*>(fop->document()->getFormatOptions().get()))
     webp_options = base::SharedPtr<WebPOptions>(fop->document()->getFormatOptions());
 
   if (!webp_options)
