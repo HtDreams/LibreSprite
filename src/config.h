@@ -34,7 +34,7 @@
 
 #ifdef __amigaos4__
   // Versión del port a AmigaOS 4 (se muestra en About)
-  #define AMIGAOS4_PORT_VERSION "0.1"
+  #define AMIGAOS4_PORT_VERSION "0.2"
 #endif
 
 #define WEBSITE                 "https://github.com/LibreSprite/LibreSprite/"

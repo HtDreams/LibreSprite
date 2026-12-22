@@ -56,7 +56,7 @@ extern "C" { char __stdiowin[] = "NIL:"; }
 static const char __attribute__((used)) stackcookie[] = "$STACK: 4000000";
 // Version string for the Version command and Workbench's Information.
 static const char __attribute__((used)) versiontag[] =
-  "$VER: LibreSprite " AMIGAOS4_PORT_VERSION " (21.11.2026) AmigaOS 4 port of LibreSprite 1.3-dev";
+  "$VER: LibreSprite " AMIGAOS4_PORT_VERSION " (22.12.2026) AmigaOS 4 port of LibreSprite 1.3-dev";
 
 // clib4 (pthread_create) duplica Input(), Output() y ErrorOutput() para cada
 // hilo, y si alguno no existe falla con EAGAIN y el hilo no se crea. Desde

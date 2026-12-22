@@ -1542,8 +1542,19 @@ int main(int argc, char* argv[]) {
   // from Workbench they are the icons given with the start message.
   static std::vector<std::string> amigaArgs;
   static std::vector<char*> amigaArgv;
-  if (argc == 0) {
-    // Started from Workbench (clib4 passes argc == 0): the messages printed
+
+  // Workbench runs a program without an icon as a Shell command with its own
+  // output window, which opens with the first message. Without options (only
+  // files to open) nobody asked for messages, so keep it quiet as well.
+  bool quiet = (argc == 0);
+  if (!quiet && !SDL_getenv("LIBRESPRITE_PROFILE")) {
+    quiet = true;
+    for (int i = 1; i < argc; ++i)
+      if (argv[i][0] == '-')
+        quiet = false;
+  }
+  if (quiet) {
+    // Started from Workbench (clib4 passes argc == 0) the messages printed
     // to stdout/stderr would open a "LibreSprite Output" console window.
     // They are only useful from a Shell, so send them to NIL:.
     // Use dup2() and not freopen(): with the clib4 of AmigaOS 4.1 FE,
@@ -1555,6 +1566,8 @@ int main(int argc, char* argv[]) {
       dup2(nil, 2);
       close(nil);
     }
+  }
+  if (argc == 0) {
     amigaArgs.push_back("LibreSprite");
     for (auto& arg : base::amiga::workbench_args(argv))
       amigaArgs.push_back(arg);
