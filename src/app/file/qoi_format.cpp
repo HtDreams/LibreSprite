@@ -79,6 +79,10 @@ bool QoiFormat::onLoad(FileOp* fop)
 bool QoiFormat::onSave(FileOp* fop)
 {
   const Image* image = fop->sequenceImage();
+  if (!image) {
+    fop->setError("QOI: no image to save\n");
+    return false;
+  }
   const int w = image->width();
   const int h = image->height();
 

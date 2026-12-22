@@ -106,6 +106,14 @@ static bool save_document_in_background(const Context* context,
   if (!fop)
     return false;
 
+  // A fatal problem found before the save (e.g. an indexed sprite to a
+  // format without indexed images): do not run the format code.
+  if (fop->hasError()) {
+    Console console;
+    console.printf(fop->error().c_str());
+    return false;
+  }
+
   SaveFileJob job(fop.get());
   job.showProgressWindow();
 

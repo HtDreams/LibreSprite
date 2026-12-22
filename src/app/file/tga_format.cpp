@@ -392,9 +392,24 @@ bool TgaFormat::onLoad(FileOp* fop)
     fop->setError("Error reading file.\n");
     return false;
   }
-  else {
-    return true;
+
+  // A 32-bit file with real transparency is a transparent sprite. Without
+  // this it was loaded as a background layer and lost the alpha when saved.
+  // An alpha channel full of zeros is an unused byte, not transparency.
+  if (image && image->pixelFormat() == IMAGE_RGB && bpp == 32 &&
+      !fop->sequenceGetHasAlpha()) {
+    bool translucent = false, visible = false;
+    for (int py=0; py<image->height(); ++py) {
+      for (int px=0; px<image->width(); ++px) {
+        const int a = rgba_geta(get_pixel_fast<RgbTraits>(image, px, py));
+        translucent |= (a != 255);
+        visible |= (a != 0);
+      }
+    }
+    if (translucent && visible)
+      fop->sequenceSetHasAlpha(true);
   }
+  return true;
 }
 
 // Writes a bitmap into a TGA file, using the specified palette (this
