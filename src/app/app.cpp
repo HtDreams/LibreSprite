@@ -250,6 +250,12 @@ void App::initialize(const AppOptions& options)
   // before the options processing below opens the CLI files.
   app::AppScripting::fireBootEvents();
 
+  // Pump the scripting engine while the files given below are loading too:
+  // a script file format (PPM, C array) answers through it, and without the
+  // pump the progress window waited at 0% until the codec timeout.
+  if (isGui())
+    app::AppScripting::startTickPump();
+
   // Procress options
   LOG("Processing options...\n");
 

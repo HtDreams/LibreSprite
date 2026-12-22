@@ -34,6 +34,7 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace app {
@@ -181,8 +182,16 @@ namespace {
       // delivered. The backstop covers the rest.
       const auto deadline = std::chrono::steady_clock::now() + kReplyBackstop;
       for (;;) {
-        if (request.future.wait_for(std::chrono::milliseconds(100)) ==
-            std::future_status::ready) {
+#ifdef __amigaos4__
+        // Some clib4 versions return from a timed condition wait at once,
+        // so this loop took all the CPU: check the reply and sleep.
+        const auto status = request.future.wait_for(std::chrono::milliseconds(0));
+        if (status != std::future_status::ready)
+          std::this_thread::sleep_for(std::chrono::milliseconds(5));
+#else
+        const auto status = request.future.wait_for(std::chrono::milliseconds(100));
+#endif
+        if (status == std::future_status::ready) {
           try {
             return request.future.get();
           }
